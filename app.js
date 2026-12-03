@@ -608,7 +608,8 @@ document.addEventListener('click',async e=>{
     if(dl.dataset.armed!=='1'){dl.dataset.armed='1';dl.textContent='Confirmar?';setTimeout(()=>{if(dl.isConnected){dl.dataset.armed='';dl.textContent='Excluir';}},3000);return;}
     const crA=dl.dataset.del==='licenc'&&((S.licenc||[]).find(x=>x.id===dl.dataset.id)||{}).crlv;
     const vdA=dl.dataset.del==='veiculos'?(((S.veiculos||[]).find(x=>x.id===dl.dataset.id)||{}).docs||[]):[];
-    try{await store.del(dl.dataset.del,dl.dataset.id); if(window.cfArquivos){ if(crA&&crA.arq) window.cfArquivos.apagar(crA.arq).catch(()=>{}); vdA.forEach(d=>d&&d.arq&&window.cfArquivos.apagar(d.arq).catch(()=>{})); }}catch(err){dl.textContent='Erro';}
+    const lcX=dl.dataset.del==='licenc'?(S.licenc||[]).find(x=>x.id===dl.dataset.id):null;
+    try{await store.del(dl.dataset.del,dl.dataset.id); if(lcX&&+lcX.ano){ const ve=(S.veiculos||[]).find(v=>v.placa===lcX.placa); if(ve){ const {id:_v,...vd}=ve, sr=[...new Set([...(ve.semRepetir||[]).map(Number),+lcX.ano])].sort(); store.put('veiculos',ve.id,{...vd,semRepetir:sr}).catch(()=>{}); } } if(window.cfArquivos){ if(crA&&crA.arq) window.cfArquivos.apagar(crA.arq).catch(()=>{}); vdA.forEach(d=>d&&d.arq&&window.cfArquivos.apagar(d.arq).catch(()=>{})); }}catch(err){dl.textContent='Erro';}
     return;}
   const bk=e.target.closest('[data-banco]'); if(bk){posBanco=bk.dataset.banco; render(); return;}
   const c=e.target.closest('[data-c]'); if(c){posCls=c.dataset.c; document.querySelectorAll('#clsSeg button').forEach(b=>b.setAttribute('aria-pressed',b===c)); render(); return;}
@@ -1439,7 +1440,7 @@ function renderVeic(){
     <div class="ckpi"><div class="l">Falta pagar</div><div class="v ${tot-pg>0.004?'down':''}">${R(tot-pg)}</div><div class="s">${prox?'próximo: '+esc(veicNome(prox.placa))+' em '+fmtD(prox.venc):'nada com data à frente'}</div></div>
     <div class="ckpi"><div class="l">Vencidos</div><div class="v ${late.length?'down':''}">${late.length}</div><div class="s">${late.length?R(late.reduce((t,l)=>t+(+l.valor||0),0)):'nenhum atrasado'}</div></div>`;
   $('#tblLic').innerHTML=L.length?`<thead><tr><th>Veículo</th><th>Vencimento</th><th class="n">Valor</th><th></th></tr></thead><tbody>${L.map(l=>{const st=l.pago?'':(l.venc&&l.venc<hoje?' <span class="tag late">vencido</span>':'');
-      return `<tr class="${l.pago?'pago':''}"><td><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" class="ckpago" data-lpago="${esc(l.id)}" ${l.pago?'checked':''} aria-label="Marcar ${esc(veicNome(l.placa))} como pago">${esc(veicNome(l.placa))}</b></label> <span class="sub2">${esc(l.placa)}</span></td><td>${l.venc?fmtD(l.venc):'—'}${st}${l.pago&&l.pagoEm?' <span class="sub2">pago '+fmtD(l.pagoEm)+'</span>':''}</td><td class="n">${R(+l.valor||0)}</td><td style="width:1%"><span class="acts">${l.pago?'<button class="btn ghost small" type="button" data-paybtn>Desfazer</button>':'<button class="btn small" type="button" data-paybtn>Pagar</button>'}${l.crlv?`<button class="btn ghost small" type="button" data-crlv="${esc(l.id)}" title="Ver ou baixar o CRLV de ${esc(l.ano)}">📄 CRLV</button>`:`<button class="btn ghost small" type="button" data-crlvadd="${esc(l.id)}" title="Anexar o arquivo do CRLV (PDF ou foto)">+ CRLV</button>`}<button class="btn ghost small" data-ed="licenc" data-id="${esc(l.id)}">Editar</button><button class="btn danger small" data-del="licenc" data-id="${esc(l.id)}">Excluir</button></span></td></tr>`;}).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${R(tot)}</td><td></td></tr></tfoot>`
+      return `<tr class="${l.pago?'pago':''}"><td><label style="display:inline-flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" class="ckpago" data-lpago="${esc(l.id)}" ${l.pago?'checked':''} aria-label="Marcar ${esc(veicNome(l.placa))} como pago">${esc(veicNome(l.placa))}</b></label> <span class="sub2">${esc(l.placa)}</span></td><td>${l.venc?fmtD(l.venc):'—'}${st}${l.pago&&l.pagoEm?' <span class="sub2">pago '+fmtD(l.pagoEm)+'</span>':''}${l.repetidoDe&&!l.pago?' <span class="sub2" title="Lançado sozinho com os dados de '+esc(l.repetidoDe)+'. Toque em Editar para mudar o valor ou a data.">repetido de '+esc(l.repetidoDe)+'</span>':''}</td><td class="n">${R(+l.valor||0)}</td><td style="width:1%"><span class="acts">${l.pago?'<button class="btn ghost small" type="button" data-paybtn>Desfazer</button>':'<button class="btn small" type="button" data-paybtn>Pagar</button>'}${l.crlv?`<button class="btn ghost small" type="button" data-crlv="${esc(l.id)}" title="Ver ou baixar o CRLV de ${esc(l.ano)}">📄 CRLV</button>`:`<button class="btn ghost small" type="button" data-crlvadd="${esc(l.id)}" title="Anexar o arquivo do CRLV (PDF ou foto)">+ CRLV</button>`}<button class="btn ghost small" data-ed="licenc" data-id="${esc(l.id)}">Editar</button><button class="btn danger small" data-del="licenc" data-id="${esc(l.id)}">Excluir</button></span></td></tr>`;}).join('')}</tbody><tfoot><tr><td>Total</td><td></td><td class="n">${R(tot)}</td><td></td></tr></tfoot>`
     :`<tbody><tr><td class="empty">Nenhum pagamento lançado em ${vcAno}.</td></tr></tbody>`;
   const anos=[...new Set(LS.map(l=>+l.ano))].sort(); const rows=anos.map(a=>({a,v:LS.filter(l=>+l.ano===a).reduce((t,l)=>t+(+l.valor||0),0)})); const mx=Math.max(...rows.map(r=>r.v),1);
   $('#vcBars').innerHTML=rows.length?rows.map(r=>`<div class="bar" style="grid-template-columns:minmax(0,60px) minmax(0,1fr) auto;cursor:pointer" data-vcano="${r.a}" title="Abrir ${r.a}"><span>${r.a}</span><div class="track"><div class="fill" style="width:${(r.v/mx*100).toFixed(1)}%"></div></div><span class="num" style="text-align:right;white-space:nowrap">${R(r.v)}</span></div>`).join(''):'<p class="empty">Nenhum pagamento lançado.</p>';
@@ -1447,6 +1448,31 @@ function renderVeic(){
     :`<tbody><tr><td class="empty">Nenhum veículo cadastrado.</td></tr></tbody>`;
   const sel=$('#lcVeic'), cur=sel.value; sel.innerHTML=VS.map(v=>`<option value="${esc(v.placa)}">${esc(v.nome)} · ${esc(v.placa)}</option>`).join(''); if(cur) sel.value=cur;
   if(!$('#lcAno').value) $('#lcAno').value=vcAno;
+  setTimeout(vcRepetir,0);
+}
+/* Repetição automática: o lançamento de cada veículo passa sozinho para o ano seguinte, com o mesmo valor e o mesmo dia de
+   vencimento (só o ano muda), como "a pagar". Vai até o ano que vem. Não mexe em ano que já tem lançamento; se o usuário
+   excluir um ano repetido, ele entra em veiculos.semRepetir e a repetição para ali para aquele veículo. */
+const vencMaisAnos=(v,n)=>{ if(!v||!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null; const [y,m,d]=v.split('-').map(Number), ny=y+n, ult=new Date(ny,m,0).getDate();
+  return ny+'-'+String(m).padStart(2,'0')+'-'+String(Math.min(d,ult)).padStart(2,'0'); };
+let vcRepOn=false; const vcRepFeito=new Set();
+async function vcRepetir(){
+  if(vcRepOn||document.body.classList.contains('guest')) return;
+  if(mode==='db'){ if(!(loaded.veiculos&&loaded.licenc)) return; } else if(mode!=='local') return;
+  const ano=+today().slice(0,4), ate=ano+1, LS=S.licenc||[], novos=[];
+  for(const v of (S.veiculos||[])){
+    const meus=LS.filter(l=>l.placa===v.placa&&+l.ano>=2000); if(!meus.length) continue;
+    const base=meus.reduce((a,b)=>+b.ano>+a.ano?b:a), b=+base.ano; if(b<ano-1) continue;  // veículo parado há anos: não inventa lançamento
+    const pula=new Set((v.semRepetir||[]).map(Number));
+    for(let a=b+1;a<=ate;a++){ if(pula.has(a)) break; const id='lv-'+v.placa+'-'+a;
+      if(LS.some(l=>l.id===id)||vcRepFeito.has(id)) continue;
+      novos.push([id,{placa:v.placa,ano:a,venc:vencMaisAnos(base.venc,a-b),valor:+base.valor||0,pago:false,pagoEm:null,...(base.obs?{obs:base.obs}:{}),repetidoDe:b}]); }
+  }
+  if(!novos.length) return;
+  vcRepOn=true;
+  try{ for(const [id,d] of novos){ vcRepFeito.add(id); try{ await store.put('licenc',id,d); }catch(err){} } }
+  finally{ vcRepOn=false; }
+  if(mode==='local') render();
 }
 $('#vcPrev').addEventListener('click',()=>{vcAno--;$('#lcAno').value=vcAno;renderVeic();});
 $('#vcNext').addEventListener('click',()=>{vcAno++;$('#lcAno').value=vcAno;renderVeic();});
