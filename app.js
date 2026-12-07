@@ -327,7 +327,7 @@ function render(){
   renderCmp(V,P,d12); renderAtv(V,P);
   $('#ativosList').innerHTML=S.ativos.map(a=>`<option value="${esc(a.ticker)}">${esc((a.nome||a.ticker)+' · '+(MODS[a.classe]||MODS.outro).l)}</option>`).join('');
   renderHist(V,demo);
-  renderCartoes(); renderContas(); renderVenc(parcelas()); renderOv(P.total); renderVendas(); renderVeic(); renderUa();
+  renderCartoes(); renderContas(); renderVenc(parcelas()); renderOv(P.total); renderVendas(); renderVeic(); renderUa(); try{renderPessoas();}catch(e){}
 }
 
 const PAL=['#4fd08a','#f7b538','#ff5c74','#7c5cff','#5aa9ff','#2dd4bf','#f472b6','#a3e635','#fb923c','#94a3b8'];
@@ -722,10 +722,11 @@ $('#fGasto').addEventListener('submit',async e=>{
   if(!(v>0)){flash(m,'Informe o valor.');return;}
   if(!(n>=1&&n<=48)){flash(m,'Parcelas de 1 a 48.');return;}
   try{
-    await store.add('gastos',{cartao,data,descricao:desc,categoria:$('#gCat').value,valor:v,parcelas:n});
+    const gd={cartao,data,descricao:desc,categoria:$('#gCat').value,valor:v,parcelas:n}; if($('#gPessoa').value) gd.pessoa=$('#gPessoa').value;
+    await store.add('gastos',gd);
     const c=S.cartoes.find(x=>x.id===cartao); const f=fatura1(c,data);
     flash(m,`${desc} lançado${n>1?' em '+n+'x de '+R(v/n):''}. Primeira parcela na fatura de ${MESES_L[+f.slice(5)-1]}.`,true);
-    $('#gDesc').value='';$('#gValor').value='';$('#gParc').value='1';
+    $('#gDesc').value='';$('#gValor').value='';$('#gParc').value='1';$('#gPessoa').value='';
   }catch(err){flash(m,errTxt(err));}
 });
 
@@ -904,9 +905,9 @@ $('#fConta').addEventListener('submit',async e=>{
   const dia=$('#ctDia').value===''?null:Math.round(+$('#ctDia').value); if(dia!=null&&!(dia>=1&&dia<=31)){flash(m,'Dia do vencimento de 1 a 31.');return;}
   try{
     const cartao=$('#ctCartao').value&&$('#ctCartao').value!=='__novo'?$('#ctCartao').value:null;
-    for(let i=0;i<n;i++){const d={mes:ymAdd(ym,i),descricao:desc,categoria:$('#ctCat').value,valor:v,pago:false}; if(dia) d.dia=dia; if(cartao) d.cartao=cartao; if(num&&n>1) d.parcela=(i+1)+'/'+n; await store.add('contas',d);}
+    for(let i=0;i<n;i++){const d={mes:ymAdd(ym,i),descricao:desc,categoria:$('#ctCat').value,valor:v,pago:false}; if(dia) d.dia=dia; if(cartao) d.cartao=cartao; if(num&&n>1) d.parcela=(i+1)+'/'+n; if($('#ctPessoa').value) d.pessoa=$('#ctPessoa').value; await store.add('contas',d);}
     flash(m,`${desc} adicionada${n>1?' em '+n+' meses, de '+ymNome(ym)+' a '+ymNome(ymAdd(ym,n-1)):' em '+ymNome(ym)}.`,true);
-    $('#ctDesc').value='';$('#ctValor').value='';$('#ctRep').value='1'; $('#ctCartao').value=''; ctYM=ym; renderContas();
+    $('#ctDesc').value='';$('#ctValor').value='';$('#ctRep').value='1'; $('#ctCartao').value=''; $('#ctPessoa').value=''; ctYM=ym; renderContas();
   }catch(err){flash(m,errTxt(err));}
 });
 /* ---------- Gastos à vista: itens dentro da conta av-YYYY-MM ---------- */
@@ -933,9 +934,10 @@ $('#fAv').addEventListener('submit',async e=>{
   if(!d){flash(m,'Diga o que foi o gasto.');return;}
   if(!(v>0)){flash(m,'Informe o valor.');return;}
   const ym=/^\d{4}-\d{2}-\d{2}$/.test(dt)?dt.slice(0,7):ctYM;
-  const itens=[...((avDoc(ym)||{}).itens||[]),{d,v,dt:dt||null,f}];
+  const ni={d,v,dt:dt||null,f}; if($('#avPessoa').value) ni.p=$('#avPessoa').value;
+  const itens=[...((avDoc(ym)||{}).itens||[]),ni];
   if(itens.length>300){flash(m,'Limite de 300 gastos à vista por mês.');return;}
-  try{ await avSalva(ym,itens); flash(m,`${d} lançado em ${ymNome(ym)}.`,true); $('#avDesc').value='';$('#avValor').value=''; $('#avDesc').focus(); }catch(err){flash(m,errTxt(err));}
+  try{ await avSalva(ym,itens); flash(m,`${d} lançado em ${ymNome(ym)}.`,true); $('#avDesc').value='';$('#avValor').value=''; $('#avPessoa').value=''; $('#avDesc').focus(); }catch(err){flash(m,errTxt(err));}
 });
 $('#tblAv').addEventListener('click',async e=>{
   const b=e.target.closest('[data-avdel]'); if(!b) return; const c=avDoc(ctYM); if(!c) return;
@@ -963,6 +965,58 @@ $('#mdCopiar').addEventListener('click',()=>{const m=$('#mMd'), v=S.config.pis||
   try{navigator.clipboard&&navigator.clipboard.writeText(v).then(()=>flash(m,'PIS copiado.',true)).catch(()=>flash(m,'Não deu para copiar: '+v));}catch(err){flash(m,'Não deu para copiar: '+v);}
 });
 
+/* ---------- Gastos por pessoa ---------- */
+const PESSOAS=['Wiliany','Higor','Ethan'];
+const PS_COR={Wiliany:'#f472b6',Higor:'#5aa9ff',Ethan:'#4fd08a','':'#94a3b8'};
+const psNome=p=>PESSOAS.includes(p)?p:'';
+let psYM=today().slice(0,7), psSel='todos';
+/* Tudo que foi gasto no mês: parcelas do cartão (fatura do mês), contas lançadas à mão (menos faturas de cartão) e gastos à vista */
+function psItens(ym,P){
+  const out=[];
+  P.filter(x=>x.ym===ym).forEach(x=>out.push({col:'gastos',id:x.g.id,d:x.g.descricao||'Gasto no cartão',dt:x.g.data||'',de:x.c.nome+(x.n>1?' · '+x.i+'/'+x.n:''),cat:x.g.categoria||'Outros',v:x.v,p:psNome(x.g.pessoa)}));
+  S.contas.filter(c=>c.mes===ym&&!c.cartao&&c.categoria!=='Cartão'&&!/^av-/.test(c.id)).forEach(c=>{const dt=vencData(c); out.push({col:'contas',id:c.id,d:c.descricao+(c.parcela?' '+c.parcela:''),dt:dt||'',de:'Conta'+(c.pago?' paga':' a pagar'),cat:c.categoria||'Outros',v:+c.valor||0,p:psNome(c.pessoa)});});
+  ((avDoc(ym)||{}).itens||[]).forEach((it,i)=>out.push({col:'avitem',id:ym+'|'+i,d:it.d,dt:it.dt||'',de:'À vista'+(it.f?' · '+it.f:''),cat:it.cat||'À vista',v:+it.v||0,p:psNome(it.p)}));
+  return out.sort((a,b)=>(b.dt||'').localeCompare(a.dt||''));
+}
+const psSoma=(L,p)=>L.filter(x=>x.p===p).reduce((s,x)=>s+x.v,0);
+function renderPessoas(){
+  if(!$('#psKpis')) return;
+  const P=parcelas(), L=psItens(psYM,P), tot=L.reduce((s,x)=>s+x.v,0);
+  $('#psMes').textContent=ymNome(psYM);
+  const k=(p,l)=>{const v=psSoma(L,p), n=L.filter(x=>x.p===p).length; return `<div class="ckpi${psSel===p?' on':''}" data-pssel="${p}" role="button" tabindex="0" title="Ver só ${esc(l)}"><div class="l"><span class="psdot" style="background:${PS_COR[p]}"></span>${esc(l)}</div><div class="v">${R(v)}</div><div class="s">${n} gasto${n===1?'':'s'}${tot>0&&v>0?' · '+PCT(v/tot):''}</div></div>`;};
+  $('#psKpis').innerHTML=PESSOAS.map(p=>k(p,p)).join('')+k('','Sem pessoa')+`<div class="ckpi${psSel==='todos'?' on':''}" data-pssel="todos" role="button" tabindex="0"><div class="l">Total do mês</div><div class="v">${R(tot)}</div><div class="s">${L.length} gasto${L.length===1?'':'s'}</div></div>`;
+  $('#psSeg').innerHTML=[['todos','Todos'],...PESSOAS.map(p=>[p,p]),['','Sem pessoa']].map(([v,l])=>`<button type="button" aria-pressed="${psSel===v}" data-pssel="${v}">${esc(l)}</button>`).join('');
+  const F=psSel==='todos'?L:L.filter(x=>x.p===psSel), ft=F.reduce((s,x)=>s+x.v,0);
+  const sel=x=>`<select data-psset="${esc(x.col)}|${esc(x.id)}" aria-label="De quem é ${esc(x.d)}"><option value="">—</option>${PESSOAS.map(p=>`<option ${x.p===p?'selected':''}>${p}</option>`).join('')}</select>`;
+  $('#tblPs').innerHTML=`<thead><tr><th>O que foi</th><th>Dia</th><th>De onde</th><th class="n">Valor</th><th>Pessoa</th></tr></thead><tbody>${F.length?F.map(x=>`<tr><td style="white-space:normal;min-width:11em"><span class="psdot" style="background:${PS_COR[x.p]}"></span>${esc(x.d)} <span class="sub2">${esc(x.cat)}</span></td><td class="num">${x.dt?fmtD(x.dt):'—'}</td><td>${esc(x.de)}</td><td class="n">${R(x.v)}</td><td>${sel(x)}</td></tr>`).join(''):`<tr><td colspan="5" class="empty">${L.length?'Nenhum gasto de '+esc(psSel||'sem pessoa')+' em '+ymNome(psYM)+'.':'Nenhum gasto em '+ymNome(psYM)+'.'}</td></tr>`}</tbody>${F.length?`<tfoot><tr><td colspan="3">Total${psSel==='todos'?'':psSel?' de '+esc(psSel):' sem pessoa'}</td><td class="n">${R(ft)}</td><td></td></tr></tfoot>`:''}`;
+  const porCat={}; F.forEach(x=>{porCat[x.cat]=(porCat[x.cat]||0)+x.v;}); const cats=Object.entries(porCat).sort((a,b)=>b[1]-a[1]);
+  $('#psCatTit').textContent='Por categoria'+(psSel==='todos'?'':psSel?' · '+psSel:' · sem pessoa');
+  $('#psCat').innerHTML=cats.length?donut(cats.map(([l,v])=>({l,v})),R(ft).replace(/,\d\d$/,''),'no mês')+cats.map(([l,v],i)=>`<div class="bar" style="grid-template-columns:minmax(0,150px) minmax(0,1fr) auto"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(l)}</span><div class="track"><div class="fill" style="background:${PAL[i%PAL.length]};width:${(v/ft*100).toFixed(1)}%"></div></div><span class="num" style="text-align:right;white-space:nowrap">${R(v)} <span class="sub2">${PCT(v/ft)}</span></span></div>`).join(''):'<p class="empty">Sem gastos.</p>';
+  const ms=[-5,-4,-3,-2,-1,0].map(d=>ymAdd(psYM,d)).reverse();
+  $('#tblPs6').innerHTML=`<thead><tr><th>Mês</th>${PESSOAS.map(p=>`<th class="n">${p}</th>`).join('')}<th class="n">Sem pessoa</th></tr></thead><tbody>${ms.map(ym=>{const M=psItens(ym,P); return `<tr data-psym="${ym}" title="Abrir ${ymNome(ym)}"><td style="text-transform:capitalize">${MESES[+ym.slice(5)-1]} ${ym.slice(0,4)}</td>${[...PESSOAS,''].map(p=>`<td class="n">${R(psSoma(M,p))}</td>`).join('')}</tr>`;}).join('')}</tbody>`;
+}
+$('#psPrev').addEventListener('click',()=>{psYM=ymAdd(psYM,-1);renderPessoas();});
+$('#psNext').addEventListener('click',()=>{psYM=ymAdd(psYM,1);renderPessoas();});
+document.addEventListener('click',e=>{
+  const s=e.target.closest('[data-pssel]'); if(s){psSel=s.dataset.pssel;renderPessoas();return;}
+  const r=e.target.closest('[data-psym]'); if(r){psYM=r.dataset.psym;renderPessoas();$('#psMes').scrollIntoView({behavior:'smooth',block:'center'});}
+});
+$('#psKpis').addEventListener('keydown',e=>{const k=e.target.closest('[data-pssel]'); if(k&&(e.key==='Enter'||e.key===' ')){e.preventDefault();psSel=k.dataset.pssel;renderPessoas();}});
+document.addEventListener('change',async e=>{
+  const el=e.target.closest('[data-psset]'); if(!el) return; const m=$('#mPs');
+  const [col,...r]=el.dataset.psset.split('|'), id=r.join('|'), p=psNome(el.value);
+  try{
+    el.disabled=true;
+    if(col==='avitem'){ const [ym,i]=id.split('|'); const L=[...(((avDoc(ym)||{}).itens)||[])]; if(!L[+i]) throw new Error('mudou');
+      const it={...L[+i]}; if(p) it.p=p; else delete it.p; L[+i]=it; await avSalva(ym,L); }
+    else{ const d=S[col].find(x=>x.id===id); if(!d) throw new Error('mudou'); const {id:_,...data}=d; if(p) data.pessoa=p; else delete data.pessoa; await store.put(col,id,data); }
+    flash(m,p?`Marcado para ${p}.`:'Tirei a pessoa desse gasto.',true);
+  }catch(err){flash(m,err&&err.message==='mudou'?'Esse gasto mudou. Tente de novo.':errTxt(err)); renderPessoas();}
+  finally{el.disabled=false;}
+});
+/* Formulários: categoria Bebê já sugere o Ethan */
+[['gCat','gPessoa'],['ctCat','ctPessoa']].forEach(([c,p])=>{const ce=$('#'+c); if(ce) ce.addEventListener('change',()=>{ if(ce.value==='Bebê'&&!$('#'+p).value) $('#'+p).value='Ethan'; });});
+
 /* ---------- Editar lançamentos ---------- */
 const TIPOS_DIV=['Dividendo','JCP','Rendimento (FII)','Juros/cupom','Outro'];
 function edSchema(col,d){
@@ -971,11 +1025,11 @@ function edSchema(col,d){
     case 'gastos': return {tit:'Editar gasto do cartão',sub:'Para parcelada, o valor é o total da compra.',f:[
       {k:'cartao',l:'Cartão',t:'select',opts:S.cartoes.map(c=>[c.id,c.nome])},{k:'data',l:'Data da compra',t:'date'},
       {k:'descricao',l:'Descrição',t:'text',wide:1},{k:'categoria',l:'Categoria',t:'select',opts:CATS.map(c=>[c,c])},
-      num('valor','Valor total (R$)',{step:'0.01'}),num('parcelas','Parcelas',{step:'1',min:1,max:48})]};
+      num('valor','Valor total (R$)',{step:'0.01'}),num('parcelas','Parcelas',{step:'1',min:1,max:48}),{k:'pessoa',l:'Pessoa',t:'select',opt:1,opts:[['','Ninguém em especial'],...PESSOAS.map(p=>[p,p])]}]};
     case 'contas': return {tit:'Editar conta',f:[{k:'mes',l:'Mês',t:'month'},{k:'descricao',l:'Descrição',t:'text',wide:1},
       {k:'categoria',l:'Categoria',t:'select',opts:CCATS.map(c=>[c,c])},num('valor','Valor (R$)',{step:'0.01'}),num('dia','Dia do vencimento',{step:'1',min:1,max:31,opt:1}),{k:'parcela',l:'Parcela (ex.: 3/12)',t:'text',opt:1},
       {k:'cartao',l:'Fatura de cartão?',t:'select',opt:1,opts:[['','Não'],...S.cartoes.map(c=>[c.id,c.nome]),...(d.cartao&&!S.cartoes.some(c=>c.id===d.cartao)?[[d.cartao,d.cartao]]:[])]},
-      {k:'pago',l:'Situação',t:'select',opts:[['0','A pagar'],['1','Paga']]}]};
+      {k:'pago',l:'Situação',t:'select',opts:[['0','A pagar'],['1','Paga']]},{k:'pessoa',l:'Pessoa',t:'select',opt:1,opts:[['','Ninguém em especial'],...PESSOAS.map(p=>[p,p])]}]};
     case 'vendas': if(d.valor!=null) return {tit:'Editar fiado',f:[{k:'cliente',l:'Cliente',t:'text',list:'cliList',wide:1},{k:'data',l:'Dia',t:'date'},
       {k:'produto',l:'Mercadoria',t:'select',opts:[['Leite','Leite'],['Queijo','Queijo']]},num('valor','Valor (R$)',{step:'0.01'}),{k:'pago',l:'Pagamento',t:'select',opts:[['0','Ainda não pagou'],['1','Pagou']]}]};
       return {tit:'Editar venda',f:[{k:'data',l:'Data',t:'date'},{k:'produto',l:'Produto',t:'text',list:'prodList'},num('qtd','Quantidade',{step:'0.001'}),
@@ -984,7 +1038,7 @@ function edSchema(col,d){
     case 'clientes': return {tit:'Editar cliente',f:[{k:'nome',l:'Nome',t:'text',wide:1},{k:'telefone',l:'Telefone',t:'text',opt:1},{k:'endereco',l:'Endereço ou referência',t:'text',wide:1,opt:1},
       {k:'produto',l:'Compra',t:'select',opts:[['','Leite e queijo'],['Queijo','Queijo'],['Leite','Leite']]}]};
     case 'avitem': return {tit:'Editar gasto à vista',sub:'Fica dentro da conta "Gastos à vista" do mês.',f:[{k:'d',l:'O que foi',t:'text',wide:1},num('v','Valor (R$)',{step:'0.01',min:0}),
-      {k:'dt',l:'Dia',t:'date',opt:1},{k:'f',l:'Pago com',t:'select',opts:['Dinheiro','Pix','Débito',...(d.f&&!['Dinheiro','Pix','Débito'].includes(d.f)?[d.f]:[])].map(c=>[c,c])}]};
+      {k:'dt',l:'Dia',t:'date',opt:1},{k:'f',l:'Pago com',t:'select',opts:['Dinheiro','Pix','Débito',...(d.f&&!['Dinheiro','Pix','Débito'].includes(d.f)?[d.f]:[])].map(c=>[c,c])},{k:'p',l:'Pessoa',t:'select',opt:1,opts:[['','Ninguém em especial'],...PESSOAS.map(p=>[p,p])]}]};
     case 'chgastos': return {tit:'Editar despesa da chácara',f:[{k:'mes',l:'Mês',t:'month'},{k:'descricao',l:'Descrição',t:'text',wide:1},num('valor','Valor (R$)',{step:'0.01'})]};
     case 'veiculos': return {tit:'Editar veículo',sub:'Placa '+d.placa,f:[{k:'nome',l:'Veículo',t:'text',wide:1},{k:'renavam',l:'RENAVAM',t:'text',opt:1},{k:'obs',l:'Observação',t:'text',wide:1,opt:1}]};
     case 'chitens': return {tit:d.tipo==='despesa'?'Editar item de despesa':'Editar produto',f:[{k:'nome',l:'Nome',t:'text',wide:1},...(d.tipo==='despesa'?[]:[{k:'un',l:'Unidade',t:'select',opts:[['kg','kg'],['L','litro'],['un','unidade']]}]),num('preco',d.tipo==='despesa'?'Valor de costume (R$)':'Preço por unidade (R$)',{step:'0.01',min:0,opt:1})]};
@@ -1021,7 +1075,7 @@ async function avEdita(d,data,m){
   const dt=/^\d{4}-\d{2}-\d{2}$/.test(data.dt||'')?data.dt:null;
   const cur=avDoc(d._ym); const L=[...((cur&&cur.itens)||[])]; const old=L[d._i];
   if(!old||old.d!==d.d||+old.v!==+d.v){flash(m,'Esse gasto mudou enquanto você editava. Feche e abra de novo.');return false;}
-  const {id:_a,_ym,_i,...resto}=d; const it={...resto,d:data.d.slice(0,120),v,dt,f:data.f};
+  const {id:_a,_ym,_i,...resto}=d; const it={...resto,d:data.d.slice(0,120),v,dt,f:data.f}; if(PESSOAS.includes(data.p)) it.p=data.p; else delete it.p;
   const ym=dt?dt.slice(0,7):d._ym;
   if(ym===d._ym){ L[d._i]=it; await avSalva(ym,L); }
   else{ const L2=[...((avDoc(ym)||{}).itens||[]),it]; if(L2.length>300){flash(m,'Limite de 300 gastos à vista por mês.');return false;}
@@ -1065,6 +1119,7 @@ $('#edForm').addEventListener('submit',async e=>{
   if(col==='cartoes'&&(!(data.fech>=1&&data.fech<=31)||!(data.venc>=1&&data.venc<=31))){flash(m,'Os dias vão de 1 a 31.');return;}
   if(col==='contas'&&!data.parcela) delete data.parcela;
   if(col==='contas'&&!data.cartao) delete data.cartao;
+  if((col==='contas'||col==='gastos')&&!data.pessoa) delete data.pessoa;
   if(col==='ucs'&&data.dia!=null){ data.dia=Math.round(data.dia); if(!(data.dia>=1&&data.dia<=31)){flash(m,'O dia vai de 1 a 31.');return;} }
   if(col==='licenc'){ if(!data.venc) data.venc=null; data.pagoEm=data.pago?(d.pagoEm||today()):null; }
   if(col==='compras'&&!(data.qtd>0)){flash(m,'Informe a quantidade.');return;}
@@ -1073,8 +1128,8 @@ $('#edForm').addEventListener('submit',async e=>{
   try{ $('#edSave').disabled=true; await store.put(col,id,data);
     // Repete a mudança (valor, descrição, categoria, dia) nos meses seguintes ainda a pagar
     if(segL.length){
-      const mud={}; for(const k of ['valor','descricao','categoria','dia']) if((data[k]??null)!==(d[k]??null)) mud[k]=data[k];
-      if(Object.keys(mud).length) for(const c of segL){ const {id:cid,...cd}=c; const nd={...cd,...mud}; if(nd.dia==null) delete nd.dia; await store.put('contas',cid,nd); }
+      const mud={}; for(const k of ['valor','descricao','categoria','dia','pessoa']) if((data[k]??null)!==(d[k]??null)) mud[k]=data[k];
+      if(Object.keys(mud).length) for(const c of segL){ const {id:cid,...cd}=c; const nd={...cd,...mud}; if(nd.dia==null) delete nd.dia; if(!nd.pessoa) delete nd.pessoa; await store.put('contas',cid,nd); }
     }
     closeEd(); }
   catch(err){ flash(m,errTxt(err)); }
@@ -1814,12 +1869,12 @@ $('#glPdf').addEventListener('click',async()=>{
 });
 
 /* ---------- Abas ---------- */
-const TABS=['resumo','carteira','acoes','dividendos','aporte','lancar','cartoes','contas','chacara','veiculos','luzagua','energia','glicemia'];
+const TABS=['resumo','carteira','acoes','dividendos','aporte','lancar','cartoes','contas','pessoas','chacara','veiculos','luzagua','energia','glicemia'];
 function go(t){ if(t==='fiado'){t='chacara'; chSeg('fiado');} if(!TABS.includes(t)) t='resumo'; if(document.body.classList.contains('guest')) t='glicemia';
   document.body.classList.toggle('tab-glicemia',t==='glicemia');
   document.querySelectorAll('[data-tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===t));
   document.querySelectorAll('[data-panel]').forEach(p=>p.hidden=p.dataset.panel!==t);
-  $('#kpis').hidden=(t==='contas'||t==='cartoes'||t==='chacara'||t==='veiculos'||t==='luzagua'||t==='energia'||t==='glicemia');
+  $('#kpis').hidden=(t==='contas'||t==='pessoas'||t==='cartoes'||t==='chacara'||t==='veiculos'||t==='luzagua'||t==='energia'||t==='glicemia');
   if(t==='glicemia') glRender();
   secClose(); const mx=document.querySelector(`nav.tabs .mx[data-tab="${t}"] .ts`); const nm=$('#navMore'); nm.classList.toggle('on',!!mx); $('#navMoreTxt').textContent=mx?mx.textContent:'Mais'; go.dots=go.dots||nm.querySelector('.ic').innerHTML; nm.querySelector('.ic').innerHTML=mx?mx.parentNode.querySelector('.ic').innerHTML:go.dots;
   try{localStorage.setItem('carteira-tab',t);}catch(e){}
