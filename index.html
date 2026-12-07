@@ -353,6 +353,10 @@ nav.tabs .ic,nav.tabs .more{display:none}
 #tblUa [data-emp]{min-width:96px}
 #tblUa .ph{visibility:hidden}
 @media (max-width:640px){#tblUa .ph{display:none}}
+.psdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+#psKpis .ckpi{cursor:pointer;border:1px solid transparent}#psKpis .ckpi.on{border-color:var(--accent)}
+#tblPs select{min-width:9em}
+#tblPs6 tbody tr{cursor:pointer}
 #tblUa .vd{display:block;margin-top:3px;width:max-content}
 @media (min-width:641px){#tblUa td:last-child{width:1%!important;white-space:nowrap}#tblUa td:first-child{max-width:300px}#tblUa td:nth-child(2),#tblUa td:nth-child(3){white-space:nowrap}}
 @media (max-width:640px){#tblUa .acts{grid-template-columns:repeat(2,minmax(0,1fr));width:100%}#tblUa .acts .btn{width:100%}}
@@ -493,6 +497,7 @@ html,body{margin:0;background:var(--bg)}
     <button role="tab" data-tab="lancar" class="mx" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></span><span class="tl">Lançamentos</span><span class="ts">Lançar</span></button>
     <button role="tab" data-tab="cartoes" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2"/><path d="M2.5 10h19M6 15h4"/></svg></span><span class="tl">Cartões</span><span class="ts">Cartões</span></button>
     <button role="tab" data-tab="contas" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg></span><span class="tl">Contas a pagar</span><span class="ts">Contas</span></button>
+    <button role="tab" data-tab="pessoas" class="mx" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.4"/><path d="M16 14.3c3 .2 5 2.6 5 5.7"/></svg></span><span class="tl">Por pessoa</span><span class="ts">Pessoas</span></button>
     <button role="tab" data-tab="chacara" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21V10l9-6 9 6v11"/><path d="M9 21v-6h6v6"/></svg></span><span class="tl">Chácara</span><span class="ts">Chácara</span></button>
     <button role="tab" data-tab="veiculos" class="mx" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 16v-4l2-5h12l2 5v4z"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/><path d="M4 12h16"/></svg></span><span class="tl">Veículos</span><span class="ts">Veículos</span></button>
     <button role="tab" data-tab="luzagua" class="mx" aria-selected="false"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></svg></span><span class="tl">Luz e água</span><span class="ts">Luz</span></button>
@@ -764,6 +769,7 @@ html,body{margin:0;background:var(--bg)}
           <label class="fld wide">Descrição<input id="gDesc" required placeholder="Mercado Extra" autocomplete="off"></label>
           <label class="fld">Categoria<select id="gCat"></select></label>
           <label class="fld">Valor total (R$)<input id="gValor" type="number" min="0" step="0.01" required inputmode="decimal"></label>
+          <label class="fld">Pessoa<select id="gPessoa"><option value="">Ninguém em especial</option><option>Wiliany</option><option>Higor</option><option>Ethan</option></select></label>
           <label class="fld">Parcelas<input id="gParc" type="number" min="1" max="48" step="1" value="1" inputmode="numeric"></label>
           <button class="btn" type="submit">Lançar gasto</button>
         </form>
@@ -804,6 +810,7 @@ html,body{margin:0;background:var(--bg)}
         <label class="fld">Valor (R$)<input id="avValor" type="number" min="0" step="0.01" required inputmode="decimal"></label>
         <label class="fld">Dia<input id="avData" type="date"></label>
         <label class="fld">Pago com<select id="avForma"><option>Dinheiro</option><option>Pix</option><option>Débito</option></select></label>
+        <label class="fld">Pessoa<select id="avPessoa"><option value="">Ninguém em especial</option><option>Wiliany</option><option>Higor</option><option>Ethan</option></select></label>
         <button class="btn" type="submit">Lançar gasto</button>
       </form>
       <div class="msg" id="mAv"></div>
@@ -849,9 +856,36 @@ html,body{margin:0;background:var(--bg)}
         <label class="fld">Dia do vencimento<input id="ctDia" type="number" min="1" max="31" step="1" inputmode="numeric" placeholder="10"></label>
         <label class="fld">Repetir por (meses)<input id="ctRep" type="number" min="1" max="60" step="1" value="1" inputmode="numeric"></label>
         <label class="fld">Numerar parcelas<select id="ctParc"><option value="0">Não (conta fixa)</option><option value="1">Sim (1/N, 2/N…)</option></select></label>
+        <label class="fld">Pessoa<select id="ctPessoa"><option value="">Ninguém em especial</option><option>Wiliany</option><option>Higor</option><option>Ethan</option></select></label>
         <button class="btn" type="submit">Adicionar conta</button>
       </form>
       <div class="msg" id="mConta"></div>
+    </div>
+  </section>
+
+  <!-- GASTOS POR PESSOA -->
+  <section class="panel" data-panel="pessoas" hidden>
+    <div class="card">
+      <div class="headrow">
+        <div><h2>Gastos por pessoa</h2><p class="sub">Cartão, contas e gastos à vista do mês. Escolha de quem é cada gasto na coluna Pessoa.</p></div>
+        <div class="fatnav"><button class="btn ghost small" id="psPrev" aria-label="Mês anterior">‹</button><span class="mes" id="psMes"></span><button class="btn ghost small" id="psNext" aria-label="Próximo mês">›</button></div>
+      </div>
+      <div class="ckpis ck4" id="psKpis"></div>
+      <div class="seg" id="psSeg" style="margin:16px 0 4px;flex-wrap:wrap"></div>
+      <div class="msg" id="mPs"></div>
+      <div class="tbl" style="margin-top:8px"><table id="tblPs"></table></div>
+    </div>
+    <div class="grid2">
+      <div class="card">
+        <h2 id="psCatTit">Por categoria</h2>
+        <p class="sub" id="psCatSub">Onde foi o dinheiro no mês</p>
+        <div class="bars" id="psCat"></div>
+      </div>
+      <div class="card">
+        <h2>Últimos 6 meses</h2>
+        <p class="sub">Quanto cada pessoa gastou por mês. Toque no mês para abrir.</p>
+        <div class="tbl"><table id="tblPs6"></table></div>
+      </div>
     </div>
   </section>
 
