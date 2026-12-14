@@ -138,6 +138,27 @@
       r.y += h + 8;
     };
 
+    /* Faixa que abre um capítulo (ex.: um mês no relatório de todos os meses). */
+    r.capitulo = (titulo, dir) => {
+      r.espaco(40);
+      doc.setFillColor(...AZUL); doc.roundedRect(M, r.y, W - 2 * M, 12, 2.5, 2.5, "F");
+      doc.setFillColor(...OURO); doc.rect(M, r.y + 12, W - 2 * M, 0.8, "F");
+      doc.setFont("helvetica", "bold"); doc.setFontSize(12); doc.setTextColor(...OURO_CLARO);
+      doc.text(String(titulo), M + 5, r.y + 8);
+      if (dir) { doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(222, 228, 238); doc.text(dir, W - M - 5, r.y + 8, { align: "right" }); }
+      r.y += 21;
+    };
+
+    /* Texto corrido curto que explica o quadro logo abaixo. */
+    r.descricao = (texto) => {
+      if (!texto) return;
+      doc.setFont("helvetica", "italic"); doc.setFontSize(8.4);
+      const ls = doc.splitTextToSize(texto, W - 2 * M - 4);
+      r.espaco(ls.length * 3.7 + 12);
+      doc.setTextColor(...CINZA); doc.text(ls, M + 4, r.y);
+      r.y += ls.length * 3.7 + 2.5;
+    };
+
     r.finalizar = () => {
       const n = doc.getNumberOfPages();
       for (let p = 1; p <= n; p++) {
@@ -226,59 +247,157 @@
   }
   const cap1 = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 
-  function montar(aba) {
-    const panel = document.querySelector(`[data-panel="${aba}"]`), btn = document.querySelector(`nav.tabs [data-tab="${aba}"] .tl`);
-    const nome = limpa(btn ? btn.textContent : aba), periodo = cap1(periodoDe(panel));
-    const larga = [...panel.querySelectorAll("table")].some(t => visivel(t) && t.querySelectorAll("thead tr:last-child th").length >= 9);
-    const r = RelPDF.novo({ titulo: "Relatório · " + nome, sub: "O que aconteceu " + (periodo ? "em " + periodo.replace(/^Ano de /, "") : "até hoje") + ", com os totais e os lançamentos", periodo, paisagem: larga });
+  /* ---------- Período: mexe nas setas de mês/ano da própria aba para ler cada mês ---------- */
+  const MES_N = ["janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+  const MES_L = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
+  const dd = n => String(n).padStart(2, "0");
+  const semAc = s => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const ymNomeL = ym => /^\d{4}$/.test(ym) ? "Ano de " + ym : MES_L[+ym.slice(5) - 1] + " de " + ym.slice(0, 4);
+  const ymAdd = (ym, n) => { let a = +ym.slice(0, 4), m = +ym.slice(5) - 1 + n; a += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return a + "-" + dd(m + 1); };
+  const hojeYM = () => { const t = new Date(); return t.getFullYear() + "-" + dd(t.getMonth() + 1); };
+
+  function navDe(panel) {
+    const nav = [...panel.querySelectorAll(".fatnav")].find(n => visivel(n) && n.querySelector(".mes"));
+    if (!nav) return null;
+    const bs = [...nav.querySelectorAll("button")]; if (bs.length < 2) return null;
+    const n = { lbl: nav.querySelector(".mes"), prev: bs[0], next: bs[bs.length - 1], anual: /ano/i.test(bs[0].getAttribute("aria-label") || "") };
+    return posDe(n) ? n : null;
+  }
+  function posDe(n) {
+    const t = semAc(n.lbl.textContent), a = (t.match(/\b(19|20)\d{2}\b/) || [])[0];
+    if (!a) return null; if (n.anual) return a;
+    const m = MES_N.findIndex(x => t.includes(x)); return m < 0 ? null : a + "-" + dd(m + 1);
+  }
+  const dist = (n, de, para) => n.anual ? (+para) - (+de) : (+para.slice(0, 4) - +de.slice(0, 4)) * 12 + (+para.slice(5) - +de.slice(5));
+  function irPara(n, alvo) {
+    const cur = posDe(n); if (!cur) return false;
+    const d = dist(n, cur, alvo); for (let i = 0; i < Math.abs(d); i++) (d > 0 ? n.next : n.prev).click();
+    return posDe(n) === alvo;
+  }
+
+  /* ---------- Leitura da aba (o que está na tela agora) ---------- */
+  function lerAba(panel) {
+    return [...panel.querySelectorAll(".card")].filter(c => visivel(c) && !c.closest(".secsheet") && !c.parentElement.closest(".card")).map(card => {
+      const h = card.querySelector("h2"), sp = card.querySelector("p.sub");
+      return {
+        tit: limpa(h && h.textContent), sub: limpa(sp && visivel(sp) && sp.textContent),
+        hint: [...card.querySelectorAll("p.hint")].filter(visivel).map(e => limpa(e.textContent)).filter(Boolean).join(" "),
+        kp: card.querySelector(".ckpis,.kpis") ? lerKpis(card) : [],
+        tabs: [...card.querySelectorAll("table")].filter(visivel).map(lerTabela).filter(Boolean),
+        barras: lerBarras(card)
+      };
+    }).filter(b => b.kp.length || b.tabs.length || b.barras.length);
+  }
+  const largaNaTela = panel => [...panel.querySelectorAll("table")].some(t => visivel(t) && t.querySelectorAll("thead tr:last-child th").length >= 9);
+  /* "A pagar em janeiro" -> "A pagar", para casar o mesmo número em meses diferentes. */
+  const RX_MESNOME = /\s*(?:\b(?:em|de|do mês de|no mês de)\s+)?\b(?:janeiro|fevereiro|março|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b(?:\s*(?:de\s*)?\d{4})?/gi;
+  const semMes = s => limpa(String(s || "").replace(RX_MESNOME, "")) || s;
+  /* Quadros que já são mês a mês (ex.: Próximos 12 meses) não se repetem em cada página do relatório de vários meses. */
+  const RX_MESCURTO = /^(jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)[a-zç]*\.?\s*(\/|de)?\s*\d{2,4}$/i;
+  const serie = linhas => linhas.length >= 3 && linhas.every(l => RX_MESCURTO.test(String(l[0]).trim()));
+  const semSeries = blocos => blocos.map(b => ({ ...b, tabs: b.tabs.filter(t => !serie(t.linhas)), barras: serie(b.barras) ? [] : b.barras })).filter(b => b.kp.length || b.tabs.length || b.barras.length);
+  const temValor = v => /[1-9]/.test(String(v || ""));
+  const vazio = blocos => blocos.every(b => !b.tabs.length && !b.barras.length && !b.kp.some(k => temValor(k.valor)));
+  const dinheiro = v => { const m = String(v || "").replace(/\s/g, "").match(/^([−-])?R\$([−-])?([\d.]+(,\d+)?)$/); return m ? (m[1] || m[2] ? -1 : 1) * +m[3].replace(/\./g, "").replace(",", ".") : null; };
+
+  /* ---------- Desenho de uma leitura no PDF ---------- */
+  function desenhar(r, blocos, dirKpi) {
     const C = r.cores;
-    let algo = false;
-    [...panel.querySelectorAll(".card")].filter(c => visivel(c) && !c.closest(".secsheet") && !c.parentElement.closest(".card")).forEach(card => {
-      const tit = limpa((card.querySelector("h2") || {}).textContent);
-      const sub = limpa((card.querySelector("p.sub") || {}).textContent);
-      const kp = card.querySelector(".ckpis,.kpis") ? lerKpis(card) : [];
-      const tabs = [...card.querySelectorAll("table")].filter(visivel).map(lerTabela).filter(Boolean);
-      const barras = lerBarras(card);
-      if (!kp.length && !tabs.length && !barras.length) return;
-      algo = true;
-      if (kp.length) {
-        for (let i = 0; i < kp.length; i += 4) {
-          if (i === 0 && tit) r.secao(tit, periodo);
-          r.kpis(kp.slice(i, i + 4).map((k, j) => ({ rotulo: k.rotulo, valor: k.valor, nota: k.nota, destaque: i === 0 && j === 0, cor: k.cor === "neg" ? C.VERMELHO : k.cor === "pos" ? C.VERDE : null })));
-        }
+    blocos.forEach(b => {
+      let titulou = false;
+      const titulo = (t, dir) => { r.secao(t, dir); if (!titulou && b.sub) r.descricao(b.sub); titulou = true; };
+      for (let i = 0; i < b.kp.length; i += 4) {
+        if (i === 0) titulo(b.tit || "Resumo", dirKpi);
+        r.kpis(b.kp.slice(i, i + 4).map((k, j) => ({ rotulo: k.rotulo, valor: k.valor, nota: k.nota, destaque: i === 0 && j === 0, cor: k.cor === "neg" ? C.VERMELHO : k.cor === "pos" ? C.VERDE : null })));
       }
-      tabs.forEach((t, n) => {
-        if (!kp.length || n > 0) r.secao(n === 0 ? (tit || "Lançamentos") : tit + " (" + (n + 1) + ")", n === 0 ? (sub.length < 70 ? sub : "") : "");
+      b.tabs.forEach((t, n) => {
+        if (!b.kp.length || n > 0) titulo(n === 0 ? (b.tit || "Lançamentos") : (b.tit || "Lançamentos") + " (" + (n + 1) + ")", t.linhas.length + (t.linhas.length === 1 ? " item" : " itens"));
         const larg = r.W - 2 * r.M, nc = t.cab.length, fs = nc > 8 ? 6.9 : nc > 6 ? 7.8 : 8.8, d = r.doc;
-        const tw = (x, b, f) => { d.setFont("helvetica", b ? "bold" : "normal"); d.setFontSize(f); return d.getTextWidth(String(x || "")); };
-        const palav = (x, b, f) => Math.max(0, ...String(x || "").split(/\s+/).map(w => tw(w, b, f)));
+        const tw = (x, bb, f) => { d.setFont("helvetica", bb ? "bold" : "normal"); d.setFontSize(f); return d.getTextWidth(String(x || "")); };
+        const palav = (x, bb, f) => Math.max(0, ...String(x || "").split(/\s+/).map(w => tw(w, bb, f)));
         const minW = [], desW = [];
-        t.cab.forEach((h, i) => { const b = i === 0;
-          minW[i] = Math.max(palav(h, true, 6.4), ...t.linhas.map(l => palav(l[i], b, fs))) + 4.6;
-          desW[i] = Math.max(minW[i], ...t.linhas.map((l, k) => Math.min(48, Math.max(tw(l[i], b, fs), tw(t.subs[k][i], false, fs - 1.6))) + 4.6)); });
-        let ws = desW.slice(); const sD = ws.reduce((a, b) => a + b, 0);
-        if (sD > larg) { const sM = minW.reduce((a, b) => a + b, 0);
+        t.cab.forEach((h, i) => { const bb = i === 0;
+          minW[i] = Math.max(palav(h, true, 6.4), ...t.linhas.map(l => palav(l[i], bb, fs))) + 4.6;
+          desW[i] = Math.max(minW[i], ...t.linhas.map((l, k) => Math.min(48, Math.max(tw(l[i], bb, fs), tw(t.subs[k][i], false, fs - 1.6))) + 4.6)); });
+        let ws = desW.slice(); const sD = ws.reduce((a, x) => a + x, 0);
+        if (sD > larg) { const sM = minW.reduce((a, x) => a + x, 0);
           ws = sM >= larg ? minW.map(w => w * larg / sM) : desW.map((w, i) => minW[i] + (w - minW[i]) * (larg - sM) / (sD - sM)); }
         else ws = ws.map(w => w * larg / sD);
         const cols = t.cab.map((h, i) => ({ t: h, w: ws[i], a: t.al[i], b: i === 0 || (t.al[i] === "right" && /valor|total/i.test(h)),
           cor: v => RX_NEG.test(v) ? C.VERMELHO : /^Sim$|^Pago$|^pago/i.test(v) ? C.VERDE : /^Não$|atrasad|vencid/i.test(v) ? C.VERMELHO : null }));
         r.tabela(cols, t.linhas, { total: t.total, subs: t.subs, fonte: fs });
       });
-      if (barras.length && !tabs.length) {
-        r.secao(tit || "Resumo", sub.length < 70 ? sub : "");
-        r.tabela([{ t: "Item", b: true }, { t: "Valor", w: 60, a: "right" }], barras);
+      if (b.barras.length && !b.tabs.length) {
+        if (!b.kp.length) titulo(b.tit || "Resumo", "");
+        r.tabela([{ t: "Item", b: true }, { t: "Valor", w: 60, a: "right" }], b.barras);
       }
+      if (b.hint) { r.descricao("Como ler: " + b.hint); r.y += 4; }
     });
-    if (!algo) r.nota("Esta aba ainda não tem lançamentos para mostrar no período escolhido.", "Sem dados");
-    else r.nota("Relatório gerado a partir do que estava na tela da aba " + nome + (periodo ? " (" + periodo + ")" : "") + ". Os valores seguem os lançamentos feitos no site até o momento da emissão.", "Sobre este relatório");
+  }
+
+  /* Quadro "andamento mês a mês": uma linha por mês com os números principais da aba. */
+  function andamento(r, leituras, anual) {
+    const base = leituras.find(l => l.blocos.some(b => b.kp.length && b.kp.some(k => temValor(k.valor)))) || leituras.find(l => l.blocos.some(b => b.kp.length));
+    const rot = base ? base.blocos.find(b => b.kp.length).kp.slice(0, 5).map(k => semMes(k.rotulo)) : [];
+    const acha = (l, ro) => { for (const b of l.blocos) { const k = b.kp.find(x => semAc(semMes(x.rotulo)) === semAc(ro)); if (k) return k.valor; } return "—"; };
+    const nLanc = l => l.blocos.reduce((s, b) => s + b.tabs.reduce((t, x) => t + x.linhas.length, 0), 0);
+    const cab = [anual ? "Ano" : "Mês", ...rot, "Lançamentos"];
+    const linhas = leituras.map(l => [ymNomeL(l.pos).replace(/^Ano de /, ""), ...rot.map(ro => acha(l, ro)), String(nLanc(l))]);
+    const total = ["Total do período", ...rot.map((_, i) => { const vs = linhas.map(ln => ln[i + 1]).filter(v => v !== "—"), ns = vs.map(dinheiro);
+      return vs.length && ns.every(x => x != null) ? BRL(ns.reduce((a, x) => a + x, 0)) : ""; }), String(linhas.reduce((s, ln) => s + +ln[ln.length - 1], 0))];
+    const C = r.cores;
+    r.secao(anual ? "Andamento ano a ano" : "Andamento mês a mês", leituras.length + (anual ? " anos" : " meses"));
+    r.descricao("Um resumo de cada " + (anual ? "ano" : "mês") + " com os números principais desta aba. Nas páginas seguintes vem o detalhe de cada " + (anual ? "ano" : "mês") + " que teve movimento.");
+    r.tabela(cab.map((t, i) => ({ t, w: i === 0 ? 34 : i === cab.length - 1 ? 26 : undefined, a: i === 0 ? "left" : "right", b: i === 0,
+      cor: v => RX_NEG.test(v) ? C.VERMELHO : null })), linhas, { total });
+  }
+
+  /* modo: { tipo: "tela" } | { tipo: "lista", posicoes: ["2026-01", ...], resumoSo: bool } */
+  function montar(aba, modo = { tipo: "tela" }) {
+    const panel = document.querySelector(`[data-panel="${aba}"]`), btn = document.querySelector(`nav.tabs [data-tab="${aba}"] .tl`);
+    const nome = limpa(btn ? btn.textContent : aba);
+    const nav = navDe(panel);
+    let leituras, periodo, larga = false;
+    if (modo.tipo === "lista" && nav) {
+      const volta = posDe(nav);
+      leituras = [];
+      try {
+        modo.posicoes.forEach(pos => { if (!irPara(nav, pos)) return; leituras.push({ pos, blocos: modo.posicoes.length > 1 ? semSeries(lerAba(panel)) : lerAba(panel) }); larga = larga || largaNaTela(panel); });
+      } finally { irPara(nav, volta); }
+      const ps = modo.posicoes, a = ps[0], z = ps[ps.length - 1];
+      periodo = ps.length === 1 ? ymNomeL(a) : nav.anual ? "De " + a + " a " + z
+        : a.slice(0, 4) === z.slice(0, 4) && a.slice(5) === "01" && z.slice(5) === "12" ? "Todos os meses de " + a.slice(0, 4)
+        : MES_L[+a.slice(5) - 1].slice(0, 3) + "/" + a.slice(0, 4) + " a " + MES_L[+z.slice(5) - 1].slice(0, 3) + "/" + z.slice(0, 4);
+    } else {
+      leituras = [{ pos: nav ? posDe(nav) : "", blocos: lerAba(panel) }];
+      larga = largaNaTela(panel);
+      periodo = cap1(periodoDe(panel));
+    }
+    const varios = leituras.length > 1 || (modo.tipo === "lista" && modo.posicoes.length > 1);
+    const r = RelPDF.novo({ titulo: "Relatório · " + nome,
+      sub: varios ? "O andamento de cada " + (nav && nav.anual ? "ano" : "mês") + ", com os totais e os lançamentos" : "O que aconteceu " + (periodo ? "em " + periodo.replace(/^Ano de /, "") : "até hoje") + ", com os totais e os lançamentos",
+      periodo, paisagem: larga });
+    if (varios) {
+      andamento(r, leituras, nav && nav.anual);
+      if (!modo.resumoSo) {
+        const comMov = leituras.filter(l => !vazio(l.blocos));
+        comMov.forEach(l => { r.novaPagina(); r.capitulo(ymNomeL(l.pos), nome); desenhar(r, l.blocos, ""); });
+        const sem = leituras.filter(l => vazio(l.blocos)).map(l => ymNomeL(l.pos).replace(/^Ano de /, ""));
+        if (sem.length) r.nota((sem.length === 1 ? "Sem movimento em " : "Sem movimento nestes períodos: ") + sem.join(", ") + ".", "Períodos sem lançamentos");
+      }
+    } else if (!leituras[0] || !leituras[0].blocos.length) {
+      r.nota("Esta aba ainda não tem lançamentos para mostrar no período escolhido.", "Sem dados");
+    } else desenhar(r, leituras[0].blocos, periodo);
+    r.nota("Relatório gerado a partir dos lançamentos da aba " + nome + (periodo ? " (" + periodo + ")" : "") + ", do jeito que aparecem no site no momento da emissão. Valores em vermelho são negativos, atrasados ou não pagos; em verde, pagos ou positivos.", "Sobre este relatório");
     return { doc: r.finalizar(), nome: ("Relatorio " + nome + (periodo ? " " + periodo : "")).normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[\/\\:*?"<>|]+/g, "-").replace(/\s+/g, " ").trim() + ".pdf" };
   }
 
-  async function emitir(aba, b) {
+  async function emitir(aba, b, modo) {
     if (!window.jspdf) { alert("O gerador de PDF não carregou. Recarregue a página."); return; }
     const txt = b.innerHTML; b.disabled = true; b.textContent = "Gerando…";
     try {
-      const { doc, nome } = montar(aba), blob = doc.output("blob");
+      await new Promise(ok => setTimeout(ok, 30));
+      const { doc, nome } = montar(aba, modo), blob = doc.output("blob");
       const dl = window.claude ? await window.claude.use("downloads").catch(() => null) : null;
       if (dl) await dl.save({ filename: nome, data: blob });
       else { const u = URL.createObjectURL(blob), a = document.createElement("a"); a.href = u; a.download = nome; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
@@ -286,15 +405,88 @@
     finally { b.disabled = false; b.innerHTML = txt; }
   }
 
+  /* ---------- Janela "Emitir PDF": escolher o mês, todos os meses do ano ou um período ---------- */
+  const dlg = document.createElement("dialog"); dlg.id = "pdfDlg"; dlg.setAttribute("aria-labelledby", "pdfTit");
+  dlg.innerHTML = `<h2 id="pdfTit">Emitir PDF</h2><p class="sub" id="pdfSub"></p>
+    <form method="dialog" id="pdfForm">
+      <label class="pdfop"><input type="radio" name="pdfModo" value="mes" checked><span><b id="pdfMesTxt">Um mês</b><small id="pdfMesAj">Tudo o que aconteceu no mês, com os detalhes de cada lançamento</small></span></label>
+      <div class="pdfsub" data-op="mes"><input type="month" id="pdfMes"><select id="pdfAnoSo" hidden></select></div>
+      <label class="pdfop"><input type="radio" name="pdfModo" value="ano"><span><b id="pdfAnoTxt">Todos os meses de um ano</b><small id="pdfAnoAj">Primeiro um quadro com o andamento de cada mês, depois uma página por mês</small></span></label>
+      <div class="pdfsub" data-op="ano"><select id="pdfAno"></select></div>
+      <label class="pdfop" id="pdfPerOp"><input type="radio" name="pdfModo" value="per"><span><b>De um mês até outro</b><small>Escolha o primeiro e o último mês</small></span></label>
+      <div class="pdfsub" data-op="per"><input type="month" id="pdfDe"><span>até</span><input type="month" id="pdfAte"></div>
+      <label class="pdfchk"><input type="checkbox" id="pdfResumo"> Só o quadro do andamento, sem uma página para cada mês</label>
+      <p class="pdferr" id="pdfErr" hidden></p>
+      <div class="edbtns"><button type="button" class="btn ghost" id="pdfCancel">Cancelar</button><button type="submit" class="btn" id="pdfOk">Gerar PDF</button></div>
+    </form>`;
+  document.body.appendChild(dlg);
+  const $d = s => dlg.querySelector(s);
+  let atual = null;
+  function abrir(aba, b) {
+    const panel = document.querySelector(`[data-panel="${aba}"]`), nav = navDe(panel);
+    if (!nav) { emitir(aba, b, { tipo: "tela" }); return; }
+    atual = { aba, b, nav };
+    const pos = posDe(nav), anual = nav.anual, anoAgora = new Date().getFullYear();
+    const nome = limpa((document.querySelector(`nav.tabs [data-tab="${aba}"] .tl`) || {}).textContent || aba);
+    $d("#pdfSub").textContent = "Aba " + nome + ". Escolha o período do relatório.";
+    $d("#pdfMesTxt").textContent = anual ? "Um ano" : "Um mês";
+    $d("#pdfMesAj").textContent = anual ? "Tudo o que aconteceu no ano, com os detalhes de cada lançamento" : "Tudo o que aconteceu no mês, com os detalhes de cada lançamento";
+    $d("#pdfAnoTxt").textContent = anual ? "Vários anos" : "Todos os meses de um ano";
+    $d("#pdfAnoAj").textContent = anual ? "Um quadro com o andamento de cada ano, depois uma página por ano (anos sem nada ficam de fora)" : "Primeiro um quadro com o andamento de cada mês, depois uma página por mês (meses sem nada ficam de fora)";
+    $d("#pdfPerOp").hidden = anual; dlg.querySelector('[data-op="per"]').hidden = anual;
+    const pa = +(anual ? pos : pos.slice(0, 4)), anos = [];
+    for (let a = Math.min(pa, anoAgora) - 6; a <= Math.max(pa, anoAgora) + 1; a++) anos.push(a);
+    $d("#pdfMes").hidden = anual; $d("#pdfAnoSo").hidden = !anual;
+    $d("#pdfAnoSo").innerHTML = anos.map(a => `<option ${a === pa ? "selected" : ""}>${a}</option>`).join("");
+    $d("#pdfAno").innerHTML = anual ? `<option value="v">De ${anoAgora - 5} a ${anoAgora + 1}</option>` : anos.map(a => `<option ${a === pa ? "selected" : ""}>${a}</option>`).join("");
+    if (!anual) { $d("#pdfMes").value = pos; $d("#pdfDe").value = pa + "-01"; $d("#pdfAte").value = pos; }
+    dlg.querySelector('input[value="mes"]').checked = true; $d("#pdfResumo").checked = false; $d("#pdfErr").hidden = true;
+    sync(); dlg.showModal();
+  }
+  function sync() {
+    const m = (dlg.querySelector('input[name="pdfModo"]:checked') || {}).value;
+    dlg.querySelectorAll(".pdfsub").forEach(s => s.classList.toggle("on", s.dataset.op === m));
+    $d("#pdfResumo").closest("label").hidden = m === "mes";
+  }
+  dlg.addEventListener("change", e => { if (e.target.name === "pdfModo") sync(); });
+  dlg.querySelectorAll(".pdfsub").forEach(s => s.addEventListener("focusin", () => { dlg.querySelector(`input[value="${s.dataset.op}"]`).checked = true; sync(); }));
+  $d("#pdfCancel").addEventListener("click", () => dlg.close());
+  $d("#pdfForm").addEventListener("submit", e => {
+    e.preventDefault(); if (!atual) return;
+    const { aba, b, nav } = atual, m = dlg.querySelector('input[name="pdfModo"]:checked').value, err = t => { $d("#pdfErr").textContent = t; $d("#pdfErr").hidden = false; };
+    let posicoes = [];
+    if (m === "mes") { const v = nav.anual ? $d("#pdfAnoSo").value : $d("#pdfMes").value; if (!v) return err("Escolha o mês."); posicoes = [v]; }
+    else if (m === "ano") {
+      if (nav.anual) { const a0 = new Date().getFullYear(); for (let a = a0 - 5; a <= a0 + 1; a++) posicoes.push(String(a)); }
+      else { const a = $d("#pdfAno").value; for (let i = 1; i <= 12; i++) posicoes.push(a + "-" + dd(i)); }
+    } else {
+      let de = $d("#pdfDe").value, ate = $d("#pdfAte").value; if (!de || !ate) return err("Escolha o primeiro e o último mês.");
+      if (de > ate) [de, ate] = [ate, de];
+      for (let p = de; p <= ate && posicoes.length < 60; p = ymAdd(p, 1)) posicoes.push(p);
+    }
+    dlg.close();
+    emitir(aba, b, { tipo: "lista", posicoes, resumoSo: m !== "mes" && $d("#pdfResumo").checked });
+  });
+
   const st = document.createElement("style");
-  st.textContent = `.pdfbar{display:flex;justify-content:flex-end;margin:0 0 10px}.pdfbar .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--accent);color:var(--accent)}.pdfbar .btn svg{width:16px;height:16px}body.guest .pdfbar{display:none}`;
+  st.textContent = `.pdfbar{display:flex;justify-content:flex-end;margin:0 0 10px}.pdfbar .btn{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--accent);color:var(--accent)}.pdfbar .btn svg{width:16px;height:16px}body.guest .pdfbar{display:none}
+dialog#pdfDlg{border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--surface);color:var(--ink);width:min(480px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog#pdfDlg::backdrop{background:rgba(5,10,20,.6)}
+#pdfDlg h2{margin:0 0 2px}#pdfDlg form{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.pdfop{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;background:var(--surface-2)}
+.pdfop:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.pdfop input{margin:4px 0 0;width:18px;height:18px;flex:none;padding:0;accent-color:var(--accent)}.pdfop span{display:flex;flex-direction:column;flex:1;text-align:left}.pdfop small{color:var(--ink-3);font-size:12px}
+.pdfsub{display:none;gap:8px;align-items:center;padding:0 0 4px 34px}.pdfsub.on{display:flex}.pdfsub[hidden]{display:none!important}
+.pdfsub input,.pdfsub select{background:var(--surface-2);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:7px 9px;font:inherit}
+.pdfchk{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--ink-2);margin-top:4px}.pdfchk input{width:18px;height:18px;flex:none;margin:0;accent-color:var(--accent)}
+.pdferr{color:#ff8a7a;font-size:13px;margin:0}`;
   document.head.appendChild(st);
   const ICO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M12 11v6M9 14l3 3 3-3"/></svg>';
   document.querySelectorAll("section.panel[data-panel]").forEach(p => {
     const aba = p.dataset.panel; if (aba === "lancar" || aba === "aporte") return;
     const bar = document.createElement("div"); bar.className = "pdfbar";
-    bar.innerHTML = `<button type="button" class="btn ghost small" title="Baixar um PDF com os totais e os lançamentos desta aba">${ICO}Emitir PDF</button>`;
-    bar.firstChild.addEventListener("click", e => emitir(aba, e.currentTarget));
+    bar.innerHTML = `<button type="button" class="btn ghost small" title="Baixar um PDF para imprimir: um mês, todos os meses de um ano ou um período">${ICO}Emitir PDF</button>`;
+    bar.firstChild.addEventListener("click", e => abrir(aba, e.currentTarget));
     p.insertBefore(bar, p.firstChild);
   });
   window.RelPDF.montarAba = montar;
