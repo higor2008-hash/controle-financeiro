@@ -21,6 +21,7 @@ Endereço: **https://higor2008-hash.github.io/controle-financeiro/**
 - `index.html`: página e visual.
 - `app.js`: telas e regras (mesmo código da versão no Claude).
 - `energia.js`: aba Energia solar (clientes, lançamentos, PDF de cobrança e relatório anual; coleções `solclientes`, `sollancs`, `solconfig`).
+- `relatorio.js`: botão "Emitir PDF" em cada aba (um mês, todos os meses de um ano ou um período), no modelo da marca HR.
 - `backend.js`: login e ligação com o Supabase.
 - `config.js`: endereço e chave pública do Supabase.
 - `supabase/schema.sql`: estrutura do banco (pode ser rodado de novo sem apagar dados).
