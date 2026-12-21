@@ -976,7 +976,7 @@ function edSchema(col,d){
       {k:'categoria',l:'Categoria',t:'select',opts:CCATS.map(c=>[c,c])},num('valor','Valor (R$)',{step:'0.01'}),num('dia','Dia do vencimento',{step:'1',min:1,max:31,opt:1}),{k:'parcela',l:'Parcela (ex.: 3/12)',t:'text',opt:1},
       {k:'cartao',l:'Fatura de cartão?',t:'select',opt:1,opts:[['','Não'],...S.cartoes.map(c=>[c.id,c.nome]),...(d.cartao&&!S.cartoes.some(c=>c.id===d.cartao)?[[d.cartao,d.cartao]]:[])]},
       {k:'pago',l:'Situação',t:'select',opts:[['0','A pagar'],['1','Paga']]}]};
-    case 'vendas': if(d.valor!=null) return {tit:'Editar fiado',f:[{k:'cliente',l:'Cliente',t:'text',list:'cliList',wide:1},{k:'data',l:'Dia',t:'date'},
+    case 'vendas': if(d.valor!=null) return {tit:d._novo?'Lançar fiado':'Editar fiado',sub:d._novo?'Fica em Fiado e clientes até a pessoa pagar.':'',f:[{k:'cliente',l:'Cliente',t:'text',list:'cliList',wide:1},{k:'data',l:'Dia',t:'date'},
       {k:'produto',l:'Mercadoria',t:'select',opts:[['Leite','Leite'],['Queijo','Queijo']]},num('valor','Valor (R$)',{step:'0.01'}),{k:'pago',l:'Pagamento',t:'select',opts:[['0','Ainda não pagou'],['1','Pagou']]}]};
       return {tit:'Editar venda',f:[{k:'data',l:'Data',t:'date'},{k:'produto',l:'Produto',t:'text',list:'prodList'},num('qtd','Quantidade',{step:'0.001'}),
       {k:'un',l:'Unidade',t:'select',opts:[['kg','kg'],['L','litro'],['un','unidade']]},num('preco','Preço por unidade (R$)',{step:'0.01'}),{k:'cliente',l:'Cliente',t:'text',list:'cliList',opt:1,wide:1},
@@ -1030,9 +1030,9 @@ async function avEdita(d,data,m){
 }
 let edCur=null;
 function openEd(col,id){
-  const d=col==='avitem'?avItem(id):S[colKey(col)].find(x=>x.id===id); if(!d) return;
+  const d=typeof id==='object'?id:col==='avitem'?avItem(id):S[colKey(col)].find(x=>x.id===id); if(!d) return; if(typeof id==='object') id=null;
   const sc=edSchema(col,d); edCur={col,id,d,sc};
-  $('#edTit').textContent=sc.tit; $('#edSub').textContent=sc.sub||''; $('#edSub').hidden=!sc.sub; $('#edMsg').textContent='';
+  $('#edTit').textContent=sc.tit; $('#edSave').textContent=d._novo?'Lançar fiado':'Salvar alterações'; $('#edSub').textContent=sc.sub||''; $('#edSub').hidden=!sc.sub; $('#edMsg').textContent='';
   const val=f=>f.k==='_valor'?((+d.qtd||0)*(+d.preco||0)).toFixed(2):f.k==='pago'?(d.pago?'1':'0'):(d[f.k]??f.def??'');
   $('#edFields').innerHTML=sc.f.map((f,i)=>{const v=val(f);
     const inp=f.t==='select'?`<select data-k="${f.k}">${f.opts.map(([o,l])=>`<option value="${esc(o)}" ${String(o)===String(v)?'selected':''}>${esc(l)}</option>`).join('')}</select>`
@@ -1049,7 +1049,7 @@ $('#edDlg').addEventListener('click',e=>{if(e.target===$('#edDlg')) closeEd();})
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ed]'); if(b) openEd(b.dataset.ed,b.dataset.id);});
 $('#edForm').addEventListener('submit',async e=>{
   e.preventDefault(); if(!edCur) return; const {col,id,d,sc}=edCur; const m=$('#edMsg');
-  const {id:_x,...data}=d;
+  const {id:_x,_novo,...data}=d;
   if(col==='avitem'){ for(const f of sc.f) data[f.k]=$('#edFields').querySelector(`[data-k="${f.k}"]`).value.trim();
     try{ $('#edSave').disabled=true; if(await avEdita(d,data,m)) closeEd(); }catch(err){flash(m,errTxt(err));}finally{$('#edSave').disabled=false;}
     return; }
@@ -1070,7 +1070,7 @@ $('#edForm').addEventListener('submit',async e=>{
   if(col==='compras'&&!(data.qtd>0)){flash(m,'Informe a quantidade.');return;}
   if('valor' in data&&col!=='gastos'&&!(data.valor>0)){flash(m,'Informe o valor.');return;}
   const segL=col==='contas'&&$('#edSeg')&&$('#edSeg').checked?contasSeguintes(d):[];
-  try{ $('#edSave').disabled=true; await store.put(col,id,data);
+  try{ $('#edSave').disabled=true; if(id==null){ data.valor=Math.round(data.valor*100)/100; data.cliente=String(data.cliente).slice(0,80); await store.add(col,data); closeEd(); return; } await store.put(col,id,data);
     // Repete a mudança (valor, descrição, categoria, dia) nos meses seguintes ainda a pagar
     if(segL.length){
       const mud={}; for(const k of ['valor','descricao','categoria','dia']) if((data[k]??null)!==(d[k]??null)) mud[k]=data[k];
@@ -1131,13 +1131,13 @@ function renderVendas(){
     <td><input type="checkbox" class="ckpago" data-vpago="${esc(v.id)}" ${v.pago?'checked':''} aria-label="Marcar venda como recebida"></td>
     <td class="num">${fmtD(v.data)}</td><td>${esc(v.cliente||'—')}</td><td>${esc(v.produto||'')}</td>
     <td class="n">${v.valor!=null?'<span class="sub2">fiado</span>':`${NQ.format(+v.qtd||0)} ${esc(UN[v.un]||v.un||'')} <span class="sub2">× ${R(+v.preco||0)}</span>`}</td><td class="n">${R(vTot(v))}</td>
-    <td><span class="acts"><button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></td></tr>`).join('')
+    <td><span class="acts">${(v.cliente||'').trim()?`<button class="btn small" data-novofiado="${esc(v.cliente.trim())}" aria-label="Lançar mais um fiado para ${esc(v.cliente.trim())}">+ Fiado</button><button class="btn ghost small" data-fipdf="${esc(v.cliente.trim())}" aria-label="PDF do que ${esc(v.cliente.trim())} está devendo">PDF</button>`:''}<button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></td></tr>`).join('')
     :`<tr><td colspan="7" class="empty">Nenhuma venda em ${ymNome(vdYM)}. Lance a primeira em "Nova venda".</td></tr>`}</tbody>${L.length?`<tfoot><tr><td colspan="5">Total do mês</td><td class="n">${R(tot)}</td><td></td></tr></tfoot>`:''}`;
   const dev={}; V.filter(v=>!v.pago).forEach(v=>{const k=(v.cliente||'').trim()||'Sem nome'; (dev[k]=dev[k]||[]).push(v);});
   const ds=Object.entries(dev).map(([k,l])=>[k,l.sort((a,b)=>(a.data||'').localeCompare(b.data||'')),l.reduce((t,v)=>t+vTot(v),0)]).sort((a,b)=>b[2]-a[2]);
   const totF=ds.reduce((t,x)=>t+x[2],0);
   $('#fiadoTot').innerHTML=ds.length?`<span>Total a receber</span><b class="num gold">${R(totF)}</b><span class="sub2">${ds.length} cliente${ds.length===1?'':'s'}</span>`:'';
-  $('#tblDeve').innerHTML=ds.length?ds.map(([k,l,t])=>`<div class="fic"><div class="hd"><b>${esc(k)}</b><span class="num gold">${R(t)}</span><span class="acts"><button class="btn small" data-fiacli="${esc(k==='Sem nome'?'':k)}" aria-label="Adicionar dívida para ${esc(k)}">+ Dívida</button><button class="btn ghost small" data-quita="${esc(k)}">Recebi tudo</button></span></div>
+  $('#tblDeve').innerHTML=ds.length?ds.map(([k,l,t])=>`<div class="fic"><div class="hd"><b>${esc(k)}</b><span class="num gold">${R(t)}</span><span class="acts"><button class="btn small" data-fiacli="${esc(k==='Sem nome'?'':k)}" aria-label="Adicionar dívida para ${esc(k)}">+ Dívida</button><button class="btn ghost small" data-fipdf="${esc(k)}">PDF</button><button class="btn ghost small" data-quita="${esc(k)}">Recebi tudo</button></span></div>
     <ul>${l.map(v=>`<li><span class="num">${fmtD(v.data).slice(0,5)}</span><span class="st ${/leite/i.test(v.produto||'')?'leite':'queijo'}">${esc(v.produto||'')}</span><span class="num v">${R(vTot(v))}</span><span class="acts"><button class="btn small" data-pagou="${esc(v.id)}">Pagou</button><button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></li>`).join('')}</ul></div>`).join('')
     :'<p class="empty">Ninguém devendo.</p>';
   const CL=[...(S.clientes||[])].sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt'));
@@ -1204,6 +1204,63 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-fiacli]');
   const pr=(c&&c.produto)||(ult&&ult.produto); if(pr&&[...$('#fiProd').options].some(o=>o.value===pr)) $('#fiProd').value=pr;
   $('#fiCli').value=nm; $('#fiData').value=today(); $('#fiValor').value=''; $('#fFiado').scrollIntoView({behavior:'smooth',block:'center'}); setTimeout(()=>$('#fiValor').focus(),300);});
 $('#fiCli').addEventListener('change',()=>{const c=(S.clientes||[]).find(x=>(x.nome||'').toLowerCase()===$('#fiCli').value.trim().toLowerCase()); if(c&&c.produto) $('#fiProd').value=c.produto;});
+/* Lançar fiado direto na lista de vendas (para o cliente da linha, ou em branco pelo botão do topo) */
+function novoFiado(nm){ const n=(nm||'').trim().toLowerCase(), c=n&&(S.clientes||[]).find(x=>(x.nome||'').trim().toLowerCase()===n);
+  const ult=n&&(S.vendas||[]).filter(v=>(v.cliente||'').trim().toLowerCase()===n).sort((a,b)=>(b.data||'').localeCompare(a.data||''))[0];
+  let pr=(c&&c.produto)||(ult&&prodNome(ult.produto))||'Queijo'; if(!/^(leite|queijo)$/i.test(pr)) pr='Queijo'; pr=pr[0].toUpperCase()+pr.slice(1).toLowerCase();
+  openEd('vendas',{_novo:1,cliente:nm||'',data:today(),produto:pr,valor:'',pago:false});
+  setTimeout(()=>{const i=$('#edFields').querySelector(nm?'[data-k="valor"]':'[data-k="cliente"]'); if(i) i.focus();},60);}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-novofiado]'); if(b) novoFiado(b.dataset.novofiado);});
+/* PDF do que um cliente está devendo: dia de cada compra, mercadoria e valor (marca HR) */
+function fiadoPDF(nm){
+  const n=(nm||'').trim().toLowerCase(), l=(S.vendas||[]).filter(v=>!v.pago&&((v.cliente||'').trim()||'Sem nome').toLowerCase()===n).sort((a,b)=>(a.data||'').localeCompare(b.data||''));
+  const tot=l.reduce((t,v)=>t+vTot(v),0), c=(S.clientes||[]).find(x=>(x.nome||'').trim().toLowerCase()===n);
+  const {jsPDF}=window.jspdf, doc=new jsPDF({unit:'mm',format:'a4'}), W=210, H=297, M=16;
+  const AZ=[22,35,59], AZ2=[34,52,84], OU=[201,162,74], OC=[231,211,160], CR=[244,236,216], CR2=[250,246,236], TI=[20,35,44], CI=[91,109,120], LI=[216,225,231];
+  const hoje=fmtD(today()), dias=d=>Math.max(0,Math.round((new Date(today()+'T12:00')-new Date(d+'T12:00'))/864e5));
+  const selo=(x,y,t)=>{doc.setFillColor(...AZ2); doc.roundedRect(x,y,t,t,1.8,1.8,'F'); doc.setDrawColor(...OU); doc.setLineWidth(.8); doc.roundedRect(x,y,t,t,1.8,1.8,'S'); doc.setLineWidth(.25); doc.roundedRect(x+1.2,y+1.2,t-2.4,t-2.4,1.2,1.2,'S');
+    doc.setTextColor(...OU); doc.setFont('times','bold'); doc.setFontSize(t*1.15); doc.text('HR',x+t/2,y+t/2+t*.15,{align:'center'});};
+  // cabeçalho
+  doc.setFillColor(...AZ); doc.rect(0,0,W,44,'F'); doc.setDrawColor(...AZ2); doc.setLineWidth(5); for(let i=0;i<6;i++) doc.line(W-70+i*13,44,W-40+i*13,0);
+  doc.setFillColor(...OU); doc.rect(0,44,W,1.4,'F'); doc.setFillColor(...OC); doc.rect(0,45.4,W,.5,'F'); selo(M,11,17);
+  doc.setTextColor(...OC); doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.text('CHÁCARA BETEL',M+22,14.5,{charSpace:.8});
+  doc.setTextColor(255,255,255); doc.setFontSize(19); doc.text('Extrato de fiado',M+22,22.5);
+  doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(222,228,238); doc.text(doc.splitTextToSize(nm,110)[0],M+22,29);
+  const per='Em aberto em '+hoje; doc.setFont('helvetica','bold'); doc.setFontSize(8.5); const tw=doc.getTextWidth(per)+8;
+  doc.setFillColor(...OU); doc.roundedRect(W-M-tw,30.5,tw,7,3.5,3.5,'F'); doc.setTextColor(...AZ); doc.text(per,W-M-tw/2,35.1,{align:'center'});
+  let y=56;
+  // quadros
+  const ks=[['Valor devendo',R(tot),'',1],['Compras',String(l.length),'',0],['Desde',l.length?fmtD(l[0].data):'—',l.length?dias(l[0].data)+' dias':'',0]], bw=(W-2*M-8)/3;
+  ks.forEach(([r,v,nt,d],i)=>{const x=M+i*(bw+4); doc.setFillColor(...(d?AZ:CR2)); doc.setDrawColor(...(d?AZ:OC)); doc.setLineWidth(.4); doc.roundedRect(x,y,bw,24,2.5,2.5,'FD'); doc.setFillColor(...OU); doc.rect(x+4,y+4,8,.9,'F');
+    doc.setFont('helvetica','bold'); doc.setFontSize(7); doc.setTextColor(...(d?OC:CI)); doc.text(r.toUpperCase(),x+4,y+9.5,{charSpace:.3});
+    doc.setFontSize(15); doc.setTextColor(...(d?[255,255,255]:TI)); doc.text(v,x+4,y+17.5); if(nt){doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...CI); doc.text(nt,x+4,y+21.5);}});
+  y+=33;
+  if(c&&(c.telefone||c.endereco)){doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...CI); doc.text([c.telefone,c.endereco].filter(Boolean).join('  ·  '),M,y-2); y+=4;}
+  doc.setFillColor(...OU); doc.rect(M,y-4,1.4,5.5,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...AZ); doc.text('COMPRAS AINDA NÃO PAGAS',M+4,y,{charSpace:.5});
+  doc.setDrawColor(...LI); doc.setLineWidth(.3); doc.line(M,y+2.5,W-M,y+2.5); y+=7;
+  const xs=[M+2.2,M+38,W-M-38,W-M-2.2], topo=()=>{doc.setFillColor(...AZ); doc.rect(M,y,W-2*M,7.5,'F'); doc.setFont('helvetica','bold'); doc.setFontSize(7.3); doc.setTextColor(...OC);
+    doc.text('DIA DA COMPRA',xs[0],y+4.9); doc.text('MERCADORIA',xs[1],y+4.9); doc.text('HÁ QUANTOS DIAS',xs[2],y+4.9,{align:'right'}); doc.text('VALOR',xs[3],y+4.9,{align:'right'}); y+=7.5;};
+  topo();
+  l.forEach((v,k)=>{const sub=v.valor!=null?'':`${NQ.format(+v.qtd||0)} ${UN[v.un]||v.un||''} × ${R(+v.preco||0)}`, h=sub?10:7.4;
+    if(y+h>H-30){doc.addPage(); y=20; topo();}
+    if(k%2){doc.setFillColor(...CR2); doc.rect(M,y,W-2*M,h,'F');}
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.8); doc.setTextColor(...TI); doc.text(fmtD(v.data),xs[0],y+4.6); doc.text(String(v.produto||''),xs[1],y+4.6); doc.text(dias(v.data)+' dias',xs[2],y+4.6,{align:'right'});
+    doc.setFont('helvetica','bold'); doc.text(R(vTot(v)),xs[3],y+4.6,{align:'right'});
+    if(sub){doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...CI); doc.text(sub,xs[1],y+8.2);}
+    doc.setDrawColor(...LI); doc.setLineWidth(.2); doc.line(M,y+h,W-M,y+h); y+=h;});
+  if(!l.length){doc.setFont('helvetica','italic'); doc.setFontSize(9); doc.setTextColor(...CI); doc.text('Nada em aberto.',xs[0],y+6); y+=9;}
+  doc.setFillColor(...CR); doc.rect(M,y,W-2*M,8.5,'F'); doc.setFillColor(...OU); doc.rect(M,y,W-2*M,.6,'F');
+  doc.setFont('helvetica','bold'); doc.setFontSize(9.2); doc.setTextColor(...AZ); doc.text('Total a pagar',xs[0],y+5.6); doc.text(R(tot),xs[3],y+5.6,{align:'right'});
+  const np=doc.getNumberOfPages(); for(let p=1;p<=np;p++){doc.setPage(p); doc.setDrawColor(...OU); doc.setLineWidth(.4); doc.line(M,H-13,W-M,H-13);
+    doc.setFont('times','bold'); doc.setFontSize(9); doc.setTextColor(...OU); doc.text('HR',M,H-8); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...CI);
+    doc.text('Chácara Betel  ·  Extrato de fiado  ·  '+per,M+6.5,H-8); doc.text('Página '+p+' de '+np,W-M,H-8,{align:'right'});}
+  return {blob:doc.output('blob'),nome:'Fiado - '+nm.replace(/[\\/:*?"<>|]/g,'').trim()+' - '+today()+'.pdf'};
+}
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-fipdf]'); if(!b) return;
+  if(!window.jspdf){alert('O gerador de PDF não carregou. Recarregue a página.');return;}
+  const dl=window.claude?await window.claude.use('downloads').catch(()=>null):null; if(!dl){alert('Não é possível baixar arquivos nesta visualização.');return;}
+  b.disabled=true; try{const {blob,nome}=fiadoPDF(b.dataset.fipdf); await dl.save({filename:nome,data:blob});}
+  catch(err){if(!(err&&err.code==='declined')) alert('Não foi possível gerar o PDF agora. Tente de novo.');} finally{b.disabled=false;}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-pagou]'); if(!b) return;
   const v=S.vendas.find(x=>x.id===b.dataset.pagou); if(!v) return; const {id,...d}=v; b.disabled=true;
   try{await store.put('vendas',id,{...d,pago:true,pagoEm:today()});}catch(err){b.disabled=false; alert(errTxt(err));}
