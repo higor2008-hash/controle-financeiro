@@ -976,7 +976,7 @@ function edSchema(col,d){
       {k:'categoria',l:'Categoria',t:'select',opts:CCATS.map(c=>[c,c])},num('valor','Valor (R$)',{step:'0.01'}),num('dia','Dia do vencimento',{step:'1',min:1,max:31,opt:1}),{k:'parcela',l:'Parcela (ex.: 3/12)',t:'text',opt:1},
       {k:'cartao',l:'Fatura de cartão?',t:'select',opt:1,opts:[['','Não'],...S.cartoes.map(c=>[c.id,c.nome]),...(d.cartao&&!S.cartoes.some(c=>c.id===d.cartao)?[[d.cartao,d.cartao]]:[])]},
       {k:'pago',l:'Situação',t:'select',opts:[['0','A pagar'],['1','Paga']]}]};
-    case 'vendas': if(d.valor!=null) return {tit:d._novo?'Lançar fiado':'Editar fiado',sub:d._novo?'Fica em Fiado e clientes até a pessoa pagar.':'',f:[{k:'cliente',l:'Cliente',t:'text',list:'cliList',wide:1},{k:'data',l:'Dia',t:'date'},
+    case 'vendas': if(d.valor!=null) return {tit:d._novo?'Lançar valor a receber':'Editar valor a receber',sub:d._novo?'Fica em Valor a receber até a pessoa pagar.':'',f:[{k:'cliente',l:'Cliente',t:'text',list:'cliList',wide:1},{k:'data',l:'Dia',t:'date'},
       {k:'produto',l:'Mercadoria',t:'select',opts:[['Leite','Leite'],['Queijo','Queijo']]},num('valor','Valor (R$)',{step:'0.01'}),{k:'pago',l:'Pagamento',t:'select',opts:[['0','Ainda não pagou'],['1','Pagou']]}]};
       return {tit:'Editar venda',f:[{k:'data',l:'Data',t:'date'},{k:'produto',l:'Produto',t:'text',list:'prodList'},num('qtd','Quantidade',{step:'0.001'}),
       {k:'un',l:'Unidade',t:'select',opts:[['kg','kg'],['L','litro'],['un','unidade']]},num('preco','Preço por unidade (R$)',{step:'0.01'}),{k:'cliente',l:'Cliente',t:'text',list:'cliList',opt:1,wide:1},
@@ -1032,7 +1032,7 @@ let edCur=null;
 function openEd(col,id){
   const d=typeof id==='object'?id:col==='avitem'?avItem(id):S[colKey(col)].find(x=>x.id===id); if(!d) return; if(typeof id==='object') id=null;
   const sc=edSchema(col,d); edCur={col,id,d,sc};
-  $('#edTit').textContent=sc.tit; $('#edSave').textContent=d._novo?'Lançar fiado':'Salvar alterações'; $('#edSub').textContent=sc.sub||''; $('#edSub').hidden=!sc.sub; $('#edMsg').textContent='';
+  $('#edTit').textContent=sc.tit; $('#edSave').textContent=d._novo?'Lançar':'Salvar alterações'; $('#edSub').textContent=sc.sub||''; $('#edSub').hidden=!sc.sub; $('#edMsg').textContent='';
   const val=f=>f.k==='_valor'?((+d.qtd||0)*(+d.preco||0)).toFixed(2):f.k==='pago'?(d.pago?'1':'0'):(d[f.k]??f.def??'');
   $('#edFields').innerHTML=sc.f.map((f,i)=>{const v=val(f);
     const inp=f.t==='select'?`<select data-k="${f.k}">${f.opts.map(([o,l])=>`<option value="${esc(o)}" ${String(o)===String(v)?'selected':''}>${esc(l)}</option>`).join('')}</select>`
@@ -1121,23 +1121,23 @@ function renderVendas(){
     <div class="ckpi"><div class="l">Lucro líquido</div><div class="v ${cls(lucro)}">${R(lucro)}</div><div class="s">${tot-rec>0.004?'a receber '+R(tot-rec):(+LM.faltou?'faltou receber '+R(+LM.faltou):'recebido − despesas')}</div></div>
     ${(()=>{// fiado não pago continua aparecendo nos meses seguintes até ser pago
       const F=V.filter(v=>!v.pago&&(v.data||'').slice(0,7)<=ym), ft=F.reduce((s,v)=>s+vTot(v),0), ant=F.filter(v=>(v.data||'').slice(0,7)<ym).reduce((s,v)=>s+vTot(v),0), nc=new Set(F.map(v=>((v.cliente||'').trim()||'Sem nome').toLowerCase())).size;
-      return `<div class="ckpi" data-chseg="fiado" role="button" tabindex="0" style="cursor:pointer"><div class="l">Fiado em aberto</div><div class="v ${ft>0.004?'gold':''}">${R(ft)}</div><div class="s">${F.length?nc+' cliente'+(nc===1?'':'s')+(ant>0.004?' · '+R(ant)+' de meses anteriores':' · deste mês'):'ninguém devendo'}</div></div>`;})()}`;
+      return `<div class="ckpi" data-chseg="fiado" role="button" tabindex="0" style="cursor:pointer"><div class="l">Valor a receber</div><div class="v ${ft>0.004?'gold':''}">${R(ft)}</div><div class="s">${F.length?nc+' cliente'+(nc===1?'':'s')+(ant>0.004?' · '+R(ant)+' de meses anteriores':' · deste mês'):'ninguém devendo'}</div></div>`;})()}`;
   renderLeite(PR,LM); renderChG(G);
   const porP={}; L.forEach(v=>{const p=prodNome(v.produto); const o=porP[p]||(porP[p]={p,qs:{},v:0,vq:0,fi:0}); if(v.valor!=null) o.fi+=vTot(v); else {const un=v.un||'un'; o.qs[un]=(o.qs[un]||0)+(+v.qtd||0); o.vq+=vTot(v);} o.v+=vTot(v);});
   const ps=Object.values(porP).sort((a,b)=>b.v-a.v);
-  $('#vdProd').innerHTML=ps.map((o,i)=>`<div class="bar" style="grid-template-columns:minmax(0,150px) minmax(0,1fr) auto"><span>${esc(o.p)} <span class="sub2">${[...Object.entries(o.qs).map(([u,q])=>NQ.format(Math.round(q*1000)/1000)+' '+esc(UN[u]||u)),o.fi?'fiado '+R(o.fi):''].filter(Boolean).join(' + ')}</span></span><div class="track"><div class="fill" style="background:${PAL[i%PAL.length]};width:${(tot?o.v/tot*100:0).toFixed(1)}%"></div></div><span class="num" style="text-align:right;white-space:nowrap">${R(o.v)} ${(()=>{const e=Object.entries(o.qs); return e.length===1&&e[0][1]?`<span class="sub2">média ${R(o.vq/e[0][1])}/${esc(UN[e[0][0]]||e[0][0])}</span>`:'';})()}</span></div>`).join('')
+  $('#vdProd').innerHTML=ps.map((o,i)=>`<div class="bar" style="grid-template-columns:minmax(0,150px) minmax(0,1fr) auto"><span>${esc(o.p)} <span class="sub2">${[...Object.entries(o.qs).map(([u,q])=>NQ.format(Math.round(q*1000)/1000)+' '+esc(UN[u]||u)),o.fi?'a receber '+R(o.fi):''].filter(Boolean).join(' + ')}</span></span><div class="track"><div class="fill" style="background:${PAL[i%PAL.length]};width:${(tot?o.v/tot*100:0).toFixed(1)}%"></div></div><span class="num" style="text-align:right;white-space:nowrap">${R(o.v)} ${(()=>{const e=Object.entries(o.qs); return e.length===1&&e[0][1]?`<span class="sub2">média ${R(o.vq/e[0][1])}/${esc(UN[e[0][0]]||e[0][0])}</span>`:'';})()}</span></div>`).join('')
     ||(()=>{const u=chUltMes(vdYM); return `<p class="empty">Nenhuma venda em ${ymNome(vdYM)}.${u?` <button class="linkbtn" data-vdym="${u}">Ver ${ymNome(u)}: ${R(chVendido(u).tot)} vendidos</button>`:''}</p>`;})();
   $('#tblVendas').innerHTML=`<thead><tr><th>Recebido</th><th>Data</th><th>Cliente</th><th>Produto</th><th class="n">Quantidade</th><th class="n">Total</th><th></th></tr></thead><tbody>${L.length?L.map(v=>`<tr class="${v.pago?'pago':''}">
     <td><input type="checkbox" class="ckpago" data-vpago="${esc(v.id)}" ${v.pago?'checked':''} aria-label="Marcar venda como recebida"></td>
     <td class="num">${fmtD(v.data)}</td><td>${esc(v.cliente||'—')}</td><td>${esc(v.produto||'')}</td>
-    <td class="n">${v.valor!=null?'<span class="sub2">fiado</span>':`${NQ.format(+v.qtd||0)} ${esc(UN[v.un]||v.un||'')} <span class="sub2">× ${R(+v.preco||0)}</span>`}</td><td class="n">${R(vTot(v))}</td>
-    <td><span class="acts">${(v.cliente||'').trim()?`<button class="btn small" data-novofiado="${esc(v.cliente.trim())}" aria-label="Lançar mais um fiado para ${esc(v.cliente.trim())}">+ Fiado</button><button class="btn ghost small" data-fipdf="${esc(v.cliente.trim())}" aria-label="PDF do que ${esc(v.cliente.trim())} está devendo">PDF</button>`:''}<button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></td></tr>`).join('')
+    <td class="n">${v.valor!=null?'<span class="sub2">a receber</span>':`${NQ.format(+v.qtd||0)} ${esc(UN[v.un]||v.un||'')} <span class="sub2">× ${R(+v.preco||0)}</span>`}</td><td class="n">${R(vTot(v))}</td>
+    <td><span class="acts">${(v.cliente||'').trim()?`<button class="btn small" data-novofiado="${esc(v.cliente.trim())}" aria-label="Lançar mais um valor a receber de ${esc(v.cliente.trim())}">+ A receber</button><button class="btn ghost small" data-fipdf="${esc(v.cliente.trim())}" aria-label="PDF do que ${esc(v.cliente.trim())} está devendo">PDF</button>`:''}<button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></td></tr>`).join('')
     :`<tr><td colspan="7" class="empty">Nenhuma venda em ${ymNome(vdYM)}. Lance a primeira em "Nova venda".</td></tr>`}</tbody>${L.length?`<tfoot><tr><td colspan="5">Total do mês</td><td class="n">${R(tot)}</td><td></td></tr></tfoot>`:''}`;
   const dev={}; V.filter(v=>!v.pago).forEach(v=>{const k=(v.cliente||'').trim()||'Sem nome'; (dev[k]=dev[k]||[]).push(v);});
   const ds=Object.entries(dev).map(([k,l])=>[k,l.sort((a,b)=>(a.data||'').localeCompare(b.data||'')),l.reduce((t,v)=>t+vTot(v),0)]).sort((a,b)=>b[2]-a[2]);
   const totF=ds.reduce((t,x)=>t+x[2],0);
   $('#fiadoTot').innerHTML=ds.length?`<span>Total a receber</span><b class="num gold">${R(totF)}</b><span class="sub2">${ds.length} cliente${ds.length===1?'':'s'}</span>`:'';
-  $('#tblDeve').innerHTML=ds.length?ds.map(([k,l,t])=>`<div class="fic"><div class="hd"><b>${esc(k)}</b><span class="num gold">${R(t)}</span><span class="acts"><button class="btn small" data-fiacli="${esc(k==='Sem nome'?'':k)}" aria-label="Adicionar dívida para ${esc(k)}">+ Dívida</button><button class="btn ghost small" data-fipdf="${esc(k)}">PDF</button><button class="btn ghost small" data-quita="${esc(k)}">Recebi tudo</button></span></div>
+  $('#tblDeve').innerHTML=ds.length?ds.map(([k,l,t])=>`<div class="fic"><div class="hd"><b>${esc(k)}</b><span class="num gold">${R(t)}</span><span class="acts"><button class="btn small" data-fiacli="${esc(k==='Sem nome'?'':k)}" aria-label="Lançar mais um valor a receber de ${esc(k)}">+ A receber</button><button class="btn ghost small" data-fipdf="${esc(k)}">PDF</button><button class="btn ghost small" data-quita="${esc(k)}">Recebi tudo</button></span></div>
     <ul>${l.map(v=>`<li><span class="num">${fmtD(v.data).slice(0,5)}</span><span class="st ${/leite/i.test(v.produto||'')?'leite':'queijo'}">${esc(v.produto||'')}</span><span class="num v">${R(vTot(v))}</span><span class="acts"><button class="btn small" data-pagou="${esc(v.id)}">Pagou</button><button class="btn ghost small" data-ed="vendas" data-id="${esc(v.id)}">Editar</button><button class="btn danger small" data-del="vendas" data-id="${esc(v.id)}">Excluir</button></span></li>`).join('')}</ul></div>`).join('')
     :'<p class="empty">Ninguém devendo.</p>';
   const CL=[...(S.clientes||[])].sort((a,b)=>(a.nome||'').localeCompare(b.nome||'','pt'));
@@ -1146,7 +1146,7 @@ function renderVendas(){
   $('#cliCards').innerHTML=CL.length?CL.map(c=>{const vs=V.filter(v=>norm(v.cliente)===norm(c.nome)); const deve=vs.filter(v=>!v.pago).reduce((t,v)=>t+vTot(v),0); const tel=(c.telefone||'').replace(/\D/g,'');
     return `<div class="fic"><div class="hd"><b>${esc(c.nome)}</b>${deve>0.004?`<span class="num gold">deve ${R(deve)}</span>`:'<span class="sub2">em dia</span>'}<span class="acts"><button class="btn ghost small" data-ed="clientes" data-id="${esc(c.id)}">Editar</button><button class="btn danger small" data-del="clientes" data-id="${esc(c.id)}">Excluir</button></span></div>
     <div class="sub2" style="margin-top:4px">${[c.produto||'Leite e queijo',tel.length>=8?`<a href="tel:${tel}">${esc(c.telefone)}</a>`:'',c.endereco?esc(c.endereco):'',vs.length?vs.length+' compra'+(vs.length===1?'':'s')+' · total '+R(vs.reduce((t,v)=>t+vTot(v),0)):'nenhuma compra ainda'].filter(Boolean).join(' · ')}</div>
-    <div style="margin-top:8px"><button class="btn ghost small" data-fiacli="${esc(c.nome)}">Lançar fiado</button></div></div>`;}).join('')
+    <div style="margin-top:8px"><button class="btn ghost small" data-fiacli="${esc(c.nome)}">Lançar valor a receber</button></div></div>`;}).join('')
     :'<p class="empty">Nenhum cliente cadastrado.</p>';
   const meses=[...Array(12)].map((_,i)=>ymAdd(today().slice(0,7),i-11));
   const rows=meses.map(ym=>({ym,v:lucroMes(ym)}));
@@ -1189,7 +1189,7 @@ $('#fFiado').addEventListener('submit',async e=>{
   e.preventDefault(); const m=$('#mFiado'), cli=$('#fiCli').value.trim(), data=$('#fiData').value, v=+$('#fiValor').value;
   if(!cli){flash(m,'Escreva o nome do cliente.');return;} if(!/^\d{4}-\d{2}-\d{2}$/.test(data)){flash(m,'Escolha o dia.');return;} if(!(v>0)){flash(m,'Informe o valor.');return;}
   const btn=e.target.querySelector('button[type=submit]'); btn.disabled=true;
-  try{await store.add('vendas',{data,produto:$('#fiProd').value,valor:Math.round(v*100)/100,cliente:cli.slice(0,80),pago:false}); flash(m,`${$('#fiProd').value} de ${R(v)} no fiado de ${cli}.`,true); $('#fiValor').value='';}
+  try{await store.add('vendas',{data,produto:$('#fiProd').value,valor:Math.round(v*100)/100,cliente:cli.slice(0,80),pago:false}); flash(m,`${$('#fiProd').value} de ${R(v)} a receber de ${cli}.`,true); $('#fiValor').value='';}
   catch(err){flash(m,errTxt(err));} finally{btn.disabled=false;}
 });
 $('#fCli').addEventListener('submit',async e=>{
