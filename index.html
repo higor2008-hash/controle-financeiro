@@ -856,7 +856,7 @@ html,body{margin:0;background:var(--bg)}
   </section>
 
   <section class="panel" data-panel="chacara" hidden>
-    <div class="seg chseg" role="tablist" aria-label="Parte da chácara"><button type="button" data-chseg="main" aria-pressed="true">Leite e vendas</button><button type="button" data-chseg="fiado" aria-pressed="false">Fiado e clientes</button></div>
+    <div class="seg chseg" role="tablist" aria-label="Parte da chácara"><button type="button" data-chseg="main" aria-pressed="true">Leite e vendas</button><button type="button" data-chseg="fiado" aria-pressed="false">Valor a receber</button></div>
     <div id="chMain">
     <div class="card">
       <div class="headrow">
@@ -866,8 +866,8 @@ html,body{margin:0;background:var(--bg)}
       <div class="ckpis ck4" id="vdKpis"></div>
     </div>
     <div class="card">
-      <div class="headrow"><h2>Vendas de queijo e leite</h2><button class="btn small" type="button" data-novofiado="">+ Lançar fiado</button></div>
-      <p class="sub">Vendas direto para clientes. Quem ainda não pagou fica em <button class="linkbtn" data-chseg="fiado">Fiado e clientes</button>.</p>
+      <div class="headrow"><h2>Vendas de queijo e leite</h2><button class="btn small" type="button" data-novofiado="">+ Valor a receber</button></div>
+      <p class="sub">Vendas direto para clientes. Quem ainda não pagou fica em <button class="linkbtn" data-chseg="fiado">Valor a receber</button>.</p>
       <div class="bars" id="vdProd"></div>
       <div class="tbl" style="margin-top:14px"><table id="tblVendas"></table></div>
     </div>
@@ -914,7 +914,7 @@ html,body{margin:0;background:var(--bg)}
           <label class="fld">Unidade<select id="vUn"><option value="kg">kg</option><option value="L">litro</option><option value="un">unidade</option></select></label>
           <label class="fld">Preço por unidade (R$)<input id="vPreco" type="number" min="0" step="0.01" required inputmode="decimal"></label>
           <label class="fld wide">Cliente<input id="vCli" placeholder="Nome do cliente" list="cliList" autocomplete="off"></label>
-          <label class="fld">Pagamento<select id="vPago"><option value="1">Recebido</option><option value="0">A receber (fiado)</option></select></label>
+          <label class="fld">Pagamento<select id="vPago"><option value="1">Recebido</option><option value="0">A receber</option></select></label>
           <button class="btn" type="submit">Lançar venda</button>
         </form>
         <p class="hint" id="vTotal"></p>
@@ -960,14 +960,14 @@ html,body{margin:0;background:var(--bg)}
     </div>
     <div id="chFiado" hidden>
       <div class="card fiado-card">
-        <h2>Fiado: clientes que ainda não pagaram</h2>
-        <p class="sub">Marque o dia, o valor e se foi leite ou queijo. Quando o cliente pagar, toque em "Pagou".</p>
+        <h2>Valor a receber</h2>
+        <p class="sub">Clientes que ainda não pagaram. Marque o dia, o valor e se foi leite ou queijo. Quando o cliente pagar, toque em "Pagou".</p>
         <form class="f" id="fFiado">
           <label class="fld wide">Cliente<input id="fiCli" required placeholder="Nome do cliente" list="cliList" autocomplete="off"></label>
           <label class="fld">Dia<input id="fiData" type="date" required></label>
           <label class="fld">Mercadoria<select id="fiProd"><option>Leite</option><option>Queijo</option></select></label>
           <label class="fld">Valor (R$)<input id="fiValor" type="number" min="0" step="0.01" required inputmode="decimal"></label>
-          <button class="btn" type="submit">Lançar fiado</button>
+          <button class="btn" type="submit">Lançar</button>
         </form>
         <div class="msg" id="mFiado"></div>
         <div id="fiadoTot" class="fitot"></div>
@@ -975,7 +975,7 @@ html,body{margin:0;background:var(--bg)}
       </div>
       <div class="card">
         <h2>Clientes</h2>
-        <p class="sub">Cadastre quem compra queijo e leite. Os nomes aparecem para escolher no fiado e nas vendas.</p>
+        <p class="sub">Cadastre quem compra queijo e leite. Os nomes aparecem para escolher no valor a receber e nas vendas.</p>
         <form class="f" id="fCli">
           <label class="fld wide">Nome<input id="clNome" required autocomplete="off" placeholder="Dona Maria"></label>
           <label class="fld">Telefone<input id="clTel" type="tel" inputmode="tel" autocomplete="off" placeholder="(91) 99999-9999"></label>
