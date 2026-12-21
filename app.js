@@ -1224,7 +1224,7 @@ function fiadoPDF(nm){
   doc.setFillColor(...AZ); doc.rect(0,0,W,44,'F'); doc.setDrawColor(...AZ2); doc.setLineWidth(5); for(let i=0;i<6;i++) doc.line(W-70+i*13,44,W-40+i*13,0);
   doc.setFillColor(...OU); doc.rect(0,44,W,1.4,'F'); doc.setFillColor(...OC); doc.rect(0,45.4,W,.5,'F'); selo(M,11,17);
   doc.setTextColor(...OC); doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.text('CHÁCARA BETEL',M+22,14.5,{charSpace:.8});
-  doc.setTextColor(255,255,255); doc.setFontSize(19); doc.text('Extrato de fiado',M+22,22.5);
+  doc.setTextColor(255,255,255); doc.setFontSize(19); doc.text('Valor a receber',M+22,22.5);
   doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.setTextColor(222,228,238); doc.text(doc.splitTextToSize(nm,110)[0],M+22,29);
   const per='Em aberto em '+hoje; doc.setFont('helvetica','bold'); doc.setFontSize(8.5); const tw=doc.getTextWidth(per)+8;
   doc.setFillColor(...OU); doc.roundedRect(W-M-tw,30.5,tw,7,3.5,3.5,'F'); doc.setTextColor(...AZ); doc.text(per,W-M-tw/2,35.1,{align:'center'});
@@ -1253,8 +1253,8 @@ function fiadoPDF(nm){
   doc.setFont('helvetica','bold'); doc.setFontSize(9.2); doc.setTextColor(...AZ); doc.text('Total a pagar',xs[0],y+5.6); doc.text(R(tot),xs[3],y+5.6,{align:'right'});
   const np=doc.getNumberOfPages(); for(let p=1;p<=np;p++){doc.setPage(p); doc.setDrawColor(...OU); doc.setLineWidth(.4); doc.line(M,H-13,W-M,H-13);
     doc.setFont('times','bold'); doc.setFontSize(9); doc.setTextColor(...OU); doc.text('HR',M,H-8); doc.setFont('helvetica','normal'); doc.setFontSize(7.5); doc.setTextColor(...CI);
-    doc.text('Chácara Betel  ·  Extrato de fiado  ·  '+per,M+6.5,H-8); doc.text('Página '+p+' de '+np,W-M,H-8,{align:'right'});}
-  return {blob:doc.output('blob'),nome:'Fiado - '+nm.replace(/[\\/:*?"<>|]/g,'').trim()+' - '+today()+'.pdf'};
+    doc.text('Chácara Betel  ·  Valor a receber  ·  '+per,M+6.5,H-8); doc.text('Página '+p+' de '+np,W-M,H-8,{align:'right'});}
+  return {blob:doc.output('blob'),nome:'Valor a receber - '+nm.replace(/[\\/:*?"<>|]/g,'').trim()+' - '+today()+'.pdf'};
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-fipdf]'); if(!b) return;
   if(!window.jspdf){alert('O gerador de PDF não carregou. Recarregue a página.');return;}
